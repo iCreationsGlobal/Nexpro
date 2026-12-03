@@ -80,7 +80,7 @@ const duplicateContactError = (existing, what, isUpdate) => {
   const who = name ? `${name}${company ? ` (${company})` : ''}` : 'another customer';
   const message = isUpdate
     ? `This ${what} already belongs to ${who}.`
-    : `${who.charAt(0).toUpperCase()}${who.slice(1)} already has this ${what}. Search for them in your customers instead of adding them again.`;
+    : `${who.charAt(0).toUpperCase()}${who.slice(1)} already has this ${what}.`;
   const err = new Error(message);
   err.statusCode = 400;
   return err;

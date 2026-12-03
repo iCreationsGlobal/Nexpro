@@ -96,8 +96,7 @@ describe('customerUniquenessUtils', () => {
       await expect(
         assertCustomerContactUnique(req, { phone: '0244123456' })
       ).rejects.toMatchObject({
-        message:
-          'Ama Mensah (Rascom Ventures) already has this phone number. Search for them in your customers instead of adding them again.',
+        message: 'Ama Mensah (Rascom Ventures) already has this phone number.',
         statusCode: 400,
       });
     });
@@ -116,7 +115,7 @@ describe('customerUniquenessUtils', () => {
           email: 'Jane@Example.com',
         })
       ).rejects.toMatchObject({
-        message: 'Jane already has this email. Search for them in your customers instead of adding them again.',
+        message: 'Jane already has this email.',
         statusCode: 400,
       });
 
@@ -151,8 +150,7 @@ describe('customerUniquenessUtils', () => {
       await expect(
         assertCustomerContactUnique({ tenantId: 'tenant-1' }, { phone: '0244123456' })
       ).rejects.toMatchObject({
-        message:
-          'Another customer already has this phone number. Search for them in your customers instead of adding them again.',
+        message: 'Another customer already has this phone number.',
       });
     });
   });
