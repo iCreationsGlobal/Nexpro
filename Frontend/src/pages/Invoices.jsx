@@ -169,7 +169,9 @@ const Invoices = () => {
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
   const [markAsPaidModalVisible, setMarkAsPaidModalVisible] = useState(false);
   const [printModalVisible, setPrintModalVisible] = useState(false);
-  const { isAdmin, isManager, activeTenant, activeTenantId } = useAuth();
+  const { isAdmin, isManager, effectiveRole, activeTenant, activeTenantId } = useAuth();
+  // Staff can mark invoices paid too (the API allows admin, manager and staff).
+  const canMarkInvoicePaid = isManager || effectiveRole === 'staff';
   const shopContext = useShopOptional();
   const activeShopId = shopContext?.activeShopId ?? null;
   const queryClient = useQueryClient();
@@ -763,11 +765,11 @@ const Invoices = () => {
   }, [viewingInvoice]);
 
   const invoiceDrawerMoreMenuItems = useMemo(() => {
-    if (!viewingInvoice || !isManager) return [];
+    if (!viewingInvoice || !canMarkInvoicePaid) return [];
     const status = getInvoiceStatus(viewingInvoice);
     const unpaid = status !== INVOICE_STATUSES.PAID && !isCancelledInvoice(viewingInvoice);
     const items = [];
-    if (unpaid) {
+    if (isManager && unpaid) {
       items.push({
         key: 'share',
         label: sendingInvoice ? 'Sending...' : 'Share invoice',
@@ -776,7 +778,7 @@ const Invoices = () => {
         disabled: sendingInvoice,
       });
     }
-    if (paymentLink) {
+    if (isManager && paymentLink) {
       items.push({
         key: 'copyLink',
         label: 'Copy payment link',
@@ -793,7 +795,7 @@ const Invoices = () => {
         disabled: markingAsPaid,
       });
     }
-    if (canCancelInvoice(viewingInvoice)) {
+    if (isManager && canCancelInvoice(viewingInvoice)) {
       items.push({
         key: 'cancel',
         label: 'Cancel Invoice',
@@ -821,7 +823,7 @@ const Invoices = () => {
       });
     }
     return items;
-  }, [viewingInvoice, isAdmin, isManager, paymentLink, sendingInvoice, markingAsPaid, handleSendInvoice, handleCopyPaymentLink, handleRequestDrawerInvoiceCancel, handleRequestDrawerInvoiceDelete]);
+  }, [viewingInvoice, isAdmin, isManager, canMarkInvoicePaid, paymentLink, sendingInvoice, markingAsPaid, handleSendInvoice, handleCopyPaymentLink, handleRequestDrawerInvoiceCancel, handleRequestDrawerInvoiceDelete]);
 
   const handleCancelInvoice = async (id) => {
     try {
