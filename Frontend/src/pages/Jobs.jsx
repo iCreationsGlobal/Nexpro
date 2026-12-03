@@ -35,6 +35,7 @@ import DrawerSectionCard from '../components/DrawerSectionCard';
 import FileUpload from '../components/FileUpload';
 import FilePreview from '../components/FilePreview';
 import PhoneNumberInput from '../components/PhoneNumberInput';
+import CustomerPicker from '../components/CustomerPicker';
 import StatusChip from '../components/StatusChip';
 import TableSkeleton from '../components/TableSkeleton';
 import DashboardTable from '../components/DashboardTable';
@@ -983,8 +984,12 @@ useEffect(() => {
   }, [form]);
 
   // Handle customer change - defined early to avoid temporal dead zone (used in handleEdit)
-  const handleCustomerChange = useCallback((customerId) => {
-    const customer = customersData.find(c => c.id === customerId);
+  // `customer` is passed when it may not be in customersData (found by search, just added,
+  // or an older customer on a job being edited): only the newest customers are loaded.
+  const handleCustomerChange = useCallback((customerId, customerFromCaller) => {
+    const customer = customerFromCaller?.id === customerId
+      ? customerFromCaller
+      : customersData.find(c => c.id === customerId);
     setSelectedCustomer(customer);
     const baseJobType = selectedJobType === 'Other' ? 'Other' : selectedJobType;
     const labelOverride = selectedJobType === 'Other' ? customJobType : undefined;
@@ -1028,7 +1033,7 @@ useEffect(() => {
                         (jobDetails.data?.customer || jobData.customer);
         if (customer) {
           setSelectedCustomer(customer);
-          handleCustomerChange(jobData.customerId);
+          handleCustomerChange(jobData.customerId, customer);
         }
       }
       
@@ -1351,11 +1356,11 @@ useEffect(() => {
       const newId = created?.id ?? response?.id;
       if (newId) {
         form.setValue('customerId', newId);
-        handleCustomerChange(newId);
+        handleCustomerChange(newId, created?.id ? created : undefined);
       }
     } catch (error) {
-      const message = error?.response?.data?.message ?? error?.message ?? error?.error ?? 'Failed to create customer';
-      showError(message);
+      // The server's reason is in response.data.error (e.g. who already has this phone number).
+      showError(error, 'Failed to create customer');
     } finally {
       setSubmittingCustomer(false);
     }
@@ -1639,7 +1644,8 @@ useEffect(() => {
 
       // Auto-generate job title from the first item only if not provided
       if (!values.title && values.items && values.items.length > 0) {
-        const customer = customersData.find(c => c.id === values.customerId);
+        const customer = customersData.find(c => c.id === values.customerId)
+          || (selectedCustomer?.id === values.customerId ? selectedCustomer : null);
         const customerName = customer?.name || customer?.company || 'Customer';
         const firstItemCategory = values.items[0]?.category?.trim();
         values.title = firstItemCategory
@@ -2654,38 +2660,22 @@ useEffect(() => {
                 <FormField
                   control={form.control}
                   name="customerId"
-                  render={({ field }) => (
+                  render={({ field, fieldState }) => (
                     <FormItem>
                       <FormLabel>Customer</FormLabel>
-                      <Select onValueChange={(value) => {
-                        field.onChange(value);
-                        handleCustomerChange(value);
-                      }} value={field.value || undefined}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select customer first" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {customersData.map(customer => (
-                            <SelectItem key={customer.id} value={customer.id}>
-                              {customer.name} {customer.company ? `(${customer.company})` : ''}
-                            </SelectItem>
-                          ))}
-                          <Separator className="my-2" />
-                          <div className="px-2 py-1.5">
-                      <Button
-                              type="button"
-                              variant="ghost"
-                              className="w-full justify-start"
-                        onClick={handleAddNewCustomer}
-                      >
-                              <Plus className="h-4 w-4 mr-2" />
-                        Add New Customer
-                      </Button>
-                          </div>
-                        </SelectContent>
-                </Select>
+                      <CustomerPicker
+                        invalid={Boolean(fieldState.error)}
+                        value={field.value || undefined}
+                        onChange={(value, customer) => {
+                          field.onChange(value);
+                          handleCustomerChange(value, customer);
+                        }}
+                        customers={customersData}
+                        selectedCustomer={selectedCustomer}
+                        onAddNew={handleAddNewCustomer}
+                        searchQueryKey={queryKeys.customers.picker(activeTenantId, activeShopId, activeStudioLocationId, 'jobs-picker-search')}
+                        placeholder="Select customer first"
+                      />
                       <FormMessage />
                     </FormItem>
                   )}
