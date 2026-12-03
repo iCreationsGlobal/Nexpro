@@ -3,6 +3,7 @@ const {
   cleanPhoneFieldsOnSave,
   formatToE164,
   normalizePhoneNumber,
+  phoneSearchDigits,
 } = require('../../../utils/phoneUtils');
 
 describe('collapseRepeatedDialCode', () => {
@@ -95,4 +96,32 @@ describe('cleanPhoneFieldsOnSave', () => {
     Model.hooks.beforeSave(empty);
     expect(empty.values.phone).toBeNull();
   });
+});
+
+describe('phoneSearchDigits', () => {
+  it.each([
+    ['0244123456', '244123456'],
+    ['244123456', '244123456'],
+    ['+233244123456', '244123456'],
+    ['+233 244 123 456', '244123456'],
+    ['233244123456', '244123456'],
+    ['00233244123456', '244123456'],
+    ['024-412-3456', '244123456'],
+    ['(024) 412 3456', '244123456'],
+    ['+234 803 123 4567', '8031234567'],
+  ])('searches %p as %p', (input, expected) => {
+    expect(phoneSearchDigits(input)).toBe(expected);
+  });
+
+  it('keeps a partly typed number as typed, without a code it cannot be sure of', () => {
+    expect(phoneSearchDigits('+233 24')).toBe('23324');
+    expect(phoneSearchDigits('0244')).toBe('244');
+  });
+
+  it.each(['Ama', 'Ama 0244', 'jane@example.com', '', '   ', '02', null, undefined])(
+    'is not a phone search: %p',
+    (input) => {
+      expect(phoneSearchDigits(input)).toBeNull();
+    }
+  );
 });

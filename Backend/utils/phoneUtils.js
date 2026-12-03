@@ -224,9 +224,38 @@ function normalizePhoneNumber(phone) {
   return collapseRepeatedDialCode(phone.toString()).replace(/[\s\-\(\)]/g, '');
 }
 
+// Longest first, so a longer code is tried before a shorter one it starts with.
+const COUNTRY_CODE_DIGITS = Object.values(COUNTRY_CODES)
+  .map((code) => code.replace(/\D/g, ''))
+  .sort((a, b) => b.length - a.length);
+
+/**
+ * The digits to look for when someone searches by phone: no country code, no leading 0.
+ * "0244 123 456", "244123456", "+233 244 123 456" and "00233244123456" all give "244123456",
+ * which is inside every way that number may have been saved. A country code is only dropped when
+ * a full number (9+ digits) follows it, so a partly typed number is searched as typed.
+ * @param {string} term - What was typed in the search box
+ * @returns {string|null} - Digits to match, or null when the search isn't a phone number
+ */
+function phoneSearchDigits(term) {
+  const value = String(term ?? '').trim();
+  if (!/^\+?[\d\s\-().]+$/.test(value)) return null;
+
+  let digits = value.replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  const code = COUNTRY_CODE_DIGITS.find(
+    (c) => digits.startsWith(c) && digits.length - c.length >= 9
+  );
+  if (code) digits = digits.slice(code.length);
+  digits = digits.replace(/^0+/, '');
+
+  return digits.length >= 3 ? digits : null;
+}
+
 module.exports = {
   collapseRepeatedDialCode,
   cleanPhoneFieldsOnSave,
+  phoneSearchDigits,
   formatToE164,
   isValidPhoneNumber,
   extractCountryCode,

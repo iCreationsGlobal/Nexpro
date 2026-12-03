@@ -85,7 +85,7 @@ describe('customerUniquenessUtils', () => {
     });
 
     it('rejects duplicate phone within the same studio', async () => {
-      Customer.findOne.mockResolvedValue({ id: 'existing-id' });
+      Customer.findOne.mockResolvedValue({ id: 'existing-id', name: 'Ama Mensah', company: 'Rascom Ventures' });
 
       const req = {
         tenantId: 'tenant-1',
@@ -96,13 +96,14 @@ describe('customerUniquenessUtils', () => {
       await expect(
         assertCustomerContactUnique(req, { phone: '0244123456' })
       ).rejects.toMatchObject({
-        message: 'Phone number already exists',
+        message:
+          'Ama Mensah (Rascom Ventures) already has this phone number. Search for them in your customers instead of adding them again.',
         statusCode: 400,
       });
     });
 
     it('rejects duplicate email within the same shop', async () => {
-      Customer.findOne.mockResolvedValue({ id: 'existing-id' });
+      Customer.findOne.mockResolvedValue({ id: 'existing-id', name: 'Jane', company: null });
 
       const req = {
         tenantId: 'tenant-1',
@@ -115,7 +116,7 @@ describe('customerUniquenessUtils', () => {
           email: 'Jane@Example.com',
         })
       ).rejects.toMatchObject({
-        message: 'Email already exists',
+        message: 'Jane already has this email. Search for them in your customers instead of adding them again.',
         statusCode: 400,
       });
 
@@ -128,6 +129,31 @@ describe('customerUniquenessUtils', () => {
           }),
         })
       );
+    });
+
+    it('says who has the number when editing a customer', async () => {
+      Customer.findOne.mockResolvedValue({ id: 'other-id', name: 'Kofi', company: '' });
+
+      await expect(
+        assertCustomerContactUnique(
+          { tenantId: 'tenant-1' },
+          { phone: '0244123456', excludeCustomerId: 'this-id' }
+        )
+      ).rejects.toMatchObject({
+        message: 'This phone number already belongs to Kofi.',
+        statusCode: 400,
+      });
+    });
+
+    it('still reads well when the existing customer has no name', async () => {
+      Customer.findOne.mockResolvedValue({ id: 'existing-id', name: '' });
+
+      await expect(
+        assertCustomerContactUnique({ tenantId: 'tenant-1' }, { phone: '0244123456' })
+      ).rejects.toMatchObject({
+        message:
+          'Another customer already has this phone number. Search for them in your customers instead of adding them again.',
+      });
     });
   });
 });

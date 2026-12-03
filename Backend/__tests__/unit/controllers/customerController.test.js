@@ -1,11 +1,16 @@
 jest.mock('../../../config/database', () => ({
-  sequelize: {},
+  sequelize: {
+    fn: jest.fn((name, ...args) => ({ fn: name, args })),
+    col: jest.fn((name) => ({ col: name })),
+    where: jest.fn((left, right) => ({ left, right })),
+  },
 }));
 
 jest.mock('../../../models', () => ({
   Customer: {
     create: jest.fn(),
     findOne: jest.fn(),
+    findAndCountAll: jest.fn(),
   },
   Job: {},
   CustomerActivity: {},
@@ -51,6 +56,8 @@ jest.mock('../../../services/businessEvents', () => ({
 const { Customer } = require('../../../models');
 const { assertCustomerContactUnique } = require('../../../utils/customerUniquenessUtils');
 const { attachScopedToPayload } = require('../../../utils/shopUtils');
+const { getPagination } = require('../../../utils/paginationUtils');
+const { Op } = require('sequelize');
 const { emitBusinessEvent } = require('../../../services/businessEvents');
 const customerController = require('../../../controllers/customerController');
 
@@ -135,5 +142,37 @@ describe('customerController createCustomer', () => {
       })
     );
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe('customerController getCustomers search', () => {
+  const run = async (search) => {
+    getPagination.mockReturnValue({ page: 1, limit: 20, offset: 0 });
+    Customer.findAndCountAll.mockResolvedValue({ count: 0, rows: [] });
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+    const next = jest.fn();
+    await customerController.getCustomers({ tenantId: 'tenant-1', query: { search } }, res, next);
+    expect(next).not.toHaveBeenCalled();
+    const { where } = Customer.findAndCountAll.mock.calls[0][0];
+    return where[Op.and][1][Op.or];
+  };
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('finds a phone saved with the country code when searched with a leading 0', async () => {
+    const matches = await run('0244 123 456');
+
+    expect(matches).toContainEqual({ phone: { [Op.iLike]: '%0244 123 456%' } });
+    expect(matches).toContainEqual({
+      left: { fn: 'regexp_replace', args: [{ col: 'phone' }, '[^0-9]', '', 'g'] },
+      right: { [Op.like]: '%244123456%' },
+    });
+  });
+
+  it('searches names without the phone digits match', async () => {
+    const matches = await run('Ama');
+
+    expect(matches).toHaveLength(4);
+    expect(matches).toContainEqual({ name: { [Op.iLike]: '%Ama%' } });
   });
 });

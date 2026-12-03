@@ -16,6 +16,7 @@ const { invalidateCustomerListCache } = require('../middleware/cache');
 const { emitBusinessEvent } = require('../services/businessEvents');
 const { assertCustomerContactUnique } = require('../utils/customerUniquenessUtils');
 const { normalizeBirthdayDate } = require('../utils/customerBirthday');
+const { phoneSearchDigits } = require('../utils/phoneUtils');
 
 const RENTAL_METADATA_KEYS = [
   'guarantor',
@@ -171,18 +172,25 @@ exports.getCustomers = async (req, res, next) => {
     }
     if (search) {
       const term = `%${search}%`;
+      const matches = [
+        { name: { [Op.iLike]: term } },
+        { company: { [Op.iLike]: term } },
+        { email: { [Op.iLike]: term } },
+        { phone: { [Op.iLike]: term } },
+      ];
+      // A phone search ignores spaces, the country code and a leading 0 on both sides,
+      // so "0244123456" finds a customer saved as "+233 244123456" and the other way round.
+      const phoneDigits = phoneSearchDigits(search);
+      if (phoneDigits) {
+        matches.push(
+          sequelize.where(
+            sequelize.fn('regexp_replace', sequelize.col('phone'), '[^0-9]', '', 'g'),
+            { [Op.like]: `%${phoneDigits}%` }
+          )
+        );
+      }
       where = {
-        [Op.and]: [
-          where,
-          {
-            [Op.or]: [
-              { name: { [Op.iLike]: term } },
-              { company: { [Op.iLike]: term } },
-              { email: { [Op.iLike]: term } },
-              { phone: { [Op.iLike]: term } }
-            ]
-          }
-        ]
+        [Op.and]: [where, { [Op.or]: matches }],
       };
     }
 

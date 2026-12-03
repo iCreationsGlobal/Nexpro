@@ -67,6 +67,26 @@ const phoneMatchCondition = (phone) => {
 };
 
 /**
+ * Error naming the customer who already has this phone number or email, so the person can find
+ * them instead of adding them twice.
+ * @param {{ name?: string, company?: string }} existing
+ * @param {'phone number'|'email'} what
+ * @param {boolean} isUpdate - Editing a customer rather than adding one
+ * @returns {Error}
+ */
+const duplicateContactError = (existing, what, isUpdate) => {
+  const name = String(existing.name || '').trim();
+  const company = String(existing.company || '').trim();
+  const who = name ? `${name}${company ? ` (${company})` : ''}` : 'another customer';
+  const message = isUpdate
+    ? `This ${what} already belongs to ${who}.`
+    : `${who.charAt(0).toUpperCase()}${who.slice(1)} already has this ${what}. Search for them in your customers instead of adding them again.`;
+  const err = new Error(message);
+  err.statusCode = 400;
+  return err;
+};
+
+/**
  * Reject when phone or email already exists in the current uniqueness scope.
  * @param {object} req
  * @param {{ phone?: string|null, email?: string|null, excludeCustomerId?: string }} options
@@ -84,12 +104,10 @@ const assertCustomerContactUnique = async (req, { phone, email, excludeCustomerI
     if (phoneWhere) {
       const existing = await Customer.findOne({
         where: { ...scopeWhere, ...phoneWhere, ...exclude },
-        attributes: ['id'],
+        attributes: ['id', 'name', 'company'],
       });
       if (existing) {
-        const err = new Error('Phone number already exists');
-        err.statusCode = 400;
-        throw err;
+        throw duplicateContactError(existing, 'phone number', Boolean(excludeCustomerId));
       }
     }
   }
@@ -103,12 +121,10 @@ const assertCustomerContactUnique = async (req, { phone, email, excludeCustomerI
         email: normalizedEmail,
         ...exclude,
       },
-      attributes: ['id'],
+      attributes: ['id', 'name', 'company'],
     });
     if (existing) {
-      const err = new Error('Email already exists');
-      err.statusCode = 400;
-      throw err;
+      throw duplicateContactError(existing, 'email', Boolean(excludeCustomerId));
     }
   }
 };
