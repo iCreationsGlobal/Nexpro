@@ -1,0 +1,5 @@
+release/
+dist/
+node_modules/
+# Signs licence codes. Kept off GitHub; back it up (see README).
+electron/licence-secret.js
