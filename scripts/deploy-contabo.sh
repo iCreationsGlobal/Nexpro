@@ -190,16 +190,23 @@ backup_database() {
   log "Restore with: pg_restore --clean --if-exists --no-owner -d \"\$DATABASE_URL\" $file"
 }
 
+# The API takes a few seconds to start after a restart, and nginx answers 502 until it does,
+# so try for about 30 seconds before calling it a failure.
 smoke_test_health() {
   local health_url="${API_URL%/}/health"
-  log "Smoke test: curl -fsS ${health_url}"
-  if curl -fsS --max-time 20 "$health_url"; then
-    printf '\n'
-    log "Health check OK."
-  else
-    warn "Health check failed for ${health_url}"
-    return 1
-  fi
+  local attempts=10 wait_seconds=3 attempt
+  log "Smoke test: curl -fsS ${health_url} (up to $((attempts * wait_seconds))s while the API starts)"
+  for ((attempt = 1; attempt <= attempts; attempt++)); do
+    sleep "$wait_seconds"
+    if curl -fsS --max-time 20 "$health_url" 2>/dev/null; then
+      printf '\n'
+      log "Health check OK (attempt ${attempt})."
+      return 0
+    fi
+  done
+  warn "Health check still failing after $((attempts * wait_seconds))s: ${health_url}"
+  warn "Look at the API log on the VPS: journalctl -u nexpro-backend -n 50 --no-pager"
+  return 1
 }
 
 run_local_deploy() {
@@ -259,7 +266,6 @@ run_local_deploy() {
   if [[ "$DO_RESTART" == true ]]; then
     restart_backend
     if [[ "$DO_HEALTH_CHECK" == true ]]; then
-      sleep 3
       smoke_test_health || true
     fi
   else
