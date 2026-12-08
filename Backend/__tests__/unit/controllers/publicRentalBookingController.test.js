@@ -94,8 +94,10 @@ describe('publicRentalBookingController.submitPublicRentalBookingRequest', () =>
   });
 
   it('creates a pending pre-booking for a valid rentable listing', async () => {
-    const startDate = '2026-12-01';
-    const endDate = '2026-12-03';
+    // Always in the future: the controller turns away bookings that start before today.
+    const daysFromToday = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+    const startDate = daysFromToday(30);
+    const endDate = daysFromToday(32);
 
     OnlineProductListing.findOne.mockResolvedValue({
       id: 'listing-1',
