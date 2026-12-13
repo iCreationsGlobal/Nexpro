@@ -1,7 +1,7 @@
 {
   "name": "abs-pos",
   "productName": "ABS POS",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "ABS POS: the offline point of sale for shops. Works with no internet.",
   "author": "African Business Suite",
   "private": true,
@@ -54,6 +54,7 @@
       "dist/**/*",
       "electron/**/*",
       "!electron/__tests__/**",
+      "!electron/licence-secret.js",
       "package.json"
     ],
     "asar": true,

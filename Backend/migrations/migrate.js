@@ -530,6 +530,9 @@ const migrate = async () => {
     // ABS on WhatsApp: phones connected to ABS users, and messages already received
     await require('./create-whatsapp-assistant')({ closeConnection: false });
 
+    // ABS POS (offline Windows POS): licences per computer, their codes and payments
+    await require('./create-pos-licences')({ closeConnection: false });
+
     console.log('\n✅ Database migration completed successfully!');
     console.log('📊 Incremental schema updates applied.');
     console.log('👤 User model has been enhanced with new fields.');

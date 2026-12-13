@@ -90,6 +90,9 @@ const WhatsAppMessageEvent = require('./WhatsAppMessageEvent');
 const MarketingCampaign = require('./MarketingCampaign');
 const MarketingCampaignRecipient = require('./MarketingCampaignRecipient');
 const LynkImport = require('./LynkImport');
+const PosLicence = require('./PosLicence');
+const PosLicenceCode = require('./PosLicenceCode');
+const PosLicencePayment = require('./PosLicencePayment');
 const LynkAiSession = require('./LynkAiSession');
 const WhatsAppLink = require('./WhatsAppLink');
 const WhatsAppInbound = require('./WhatsAppInbound');
@@ -895,6 +898,14 @@ StockTransfer.belongsTo(ProductVariant, { foreignKey: 'destinationVariantId', as
 User.hasMany(StockTransfer, { foreignKey: 'createdBy', as: 'stockTransfersCreated' });
 StockTransfer.belongsTo(User, { foreignKey: 'createdBy', as: 'creator' });
 
+// ABS POS licences (offline Windows POS): one row per computer, its codes and payments
+PosLicence.hasMany(PosLicenceCode, { foreignKey: 'licenceId', as: 'codes' });
+PosLicenceCode.belongsTo(PosLicence, { foreignKey: 'licenceId', as: 'licence' });
+PosLicence.hasMany(PosLicencePayment, { foreignKey: 'licenceId', as: 'payments' });
+PosLicencePayment.belongsTo(PosLicence, { foreignKey: 'licenceId', as: 'licence' });
+PosLicenceCode.belongsTo(User, { foreignKey: 'issuedBy', as: 'issuer' });
+PosLicencePayment.belongsTo(User, { foreignKey: 'recordedBy', as: 'recorder' });
+
 // Tenant access audit relationships
 Tenant.hasMany(TenantAccessAudit, { foreignKey: 'tenantId', as: 'accessAuditLogs' });
 TenantAccessAudit.belongsTo(Tenant, { foreignKey: 'tenantId', as: 'tenant' });
@@ -1157,6 +1168,9 @@ module.exports = {
   MarketingCampaignRecipient,
   LynkImport,
   LynkAiSession,
+  PosLicence,
+  PosLicenceCode,
+  PosLicencePayment,
   WhatsAppLink,
   WhatsAppInbound,
   StudioLocation,

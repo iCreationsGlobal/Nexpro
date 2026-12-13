@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Copy, KeyRound, MessageCircle } from 'lucide-react';
+import { Copy, Globe, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import CodeInput, { CODE_CHARS } from '@/components/CodeInput';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { useApp } from '@/context/AppContext';
@@ -8,6 +9,8 @@ import { call } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 
 export const YEARLY_PRICE = 'GH₵ 1,000';
+/** Where shops buy and renew; the page takes the machine code and shows the code straight away. */
+export const BUY_URL = 'africanbusinesssuite.com/pos';
 
 /** One line saying where the licence stands. */
 export function licenceSummary(licence) {
@@ -17,9 +20,6 @@ export function licenceSummary(licence) {
   if (licence.state === 'grace') return `Licence ended on ${formatDate(licence.until)}. ${licence.daysLeft} ${licence.daysLeft === 1 ? 'day' : 'days'} left to renew`;
   return licence.trialEnded ? 'Free trial has ended' : `Licence ended on ${formatDate(licence.until)}`;
 }
-
-/** Groups what is typed as XXXXX-XXXXX-XXXXX-XXXXX. */
-const formatCode = (text) => text.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20).replace(/(.{5})(?=.)/g, '$1-');
 
 /**
  * Machine code, how to pay, and the box for the code ABS sends back. Also takes the one-time
@@ -85,31 +85,28 @@ export function LicencePanel({ onDone }) {
           </Button>
         </div>
         <p className="mt-3 text-base">
-          ABS POS costs <strong>{YEARLY_PRICE} a year</strong>. Send this machine code to ABS on WhatsApp or call{' '}
-          <strong>{licence.supportPhone}</strong>. After you pay, ABS sends you a licence code to type below.
+          ABS POS costs <strong>{YEARLY_PRICE} a year</strong>. On your phone, go to
         </p>
-        <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-          <MessageCircle className="h-4 w-4" />
-          WhatsApp message to send: &quot;{decodeURIComponent(whatsappText)}&quot;
+        <p className="mt-1 flex items-center gap-2 text-xl font-bold text-brand">
+          <Globe className="h-5 w-5" />
+          {BUY_URL}
+        </p>
+        <p className="mt-1 text-base">
+          Enter this machine code and pay with MoMo or card. You get your licence code on the page and by SMS.
+        </p>
+        <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <MessageCircle className="h-4 w-4 shrink-0" />
+          Or WhatsApp ABS on {licence.supportPhone}: &quot;{decodeURIComponent(whatsappText)}&quot;
         </p>
       </div>
-      <label className="block">
-        <span className="text-base font-semibold">{licence.clockProblem ? 'Code from ABS' : 'Licence code'}</span>
-        <span className="mt-2 flex h-16 items-center gap-3 rounded-2xl border-2 border-border bg-card px-5 focus-within:ring-2 focus-within:ring-brand">
-          <KeyRound className="h-6 w-6 shrink-0 text-muted-foreground" />
-          <input
-            value={code}
-            onChange={(e) => { setCode(formatCode(e.target.value)); setError(''); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && code.length === 23) submit(); }}
-            placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-            aria-label="Licence code"
-            spellCheck={false}
-            className="h-full w-full min-w-0 bg-transparent font-mono text-xl tracking-wider outline-none"
-          />
-        </span>
-      </label>
+      <CodeInput
+        value={code}
+        onChange={(next) => { setCode(next); setError(''); }}
+        onSubmit={submit}
+        label={licence.clockProblem ? 'Code from ABS' : 'Licence code'}
+      />
       {error ? <p role="alert" className="text-base font-semibold text-red-700">{error}</p> : null}
-      <Button type="button" variant="brand" loading={busy} disabled={code.length !== 23} onClick={submit} className="h-14 w-full rounded-2xl text-lg font-bold">
+      <Button type="button" variant="brand" loading={busy} disabled={code.length < CODE_CHARS} onClick={submit} className="h-14 w-full rounded-2xl text-lg font-bold">
         Add code
       </Button>
     </div>
@@ -119,7 +116,7 @@ export function LicencePanel({ onDone }) {
 export function LicenceDialog({ open, onOpenChange }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(92vw,40rem)]">
+      <DialogContent className="max-h-[94vh] w-[min(94vw,44rem)] overflow-y-auto">
         <DialogTitle>ABS POS licence</DialogTitle>
         <DialogDescription className="sr-only">Machine code and licence code.</DialogDescription>
         <LicencePanel onDone={() => onOpenChange(false)} />

@@ -15,6 +15,7 @@ const routes = [
   { path: "/pharmacies", priority: 0.8, changeFrequency: "monthly" as const },
   { path: "/sales-agent", priority: 0.7, changeFrequency: "monthly" as const },
   { path: "/smart-report", priority: 0.8, changeFrequency: "monthly" as const },
+  { path: "/pos", priority: 0.8, changeFrequency: "monthly" as const },
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

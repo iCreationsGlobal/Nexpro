@@ -9,7 +9,7 @@
  *   selling stops until the date is fixed, because receipt dates and the licence depend on it.
  */
 const { transaction, getMeta, setMeta, nowIso } = require('../db');
-const { KIND, readCode, dayNumber } = require('../licence');
+const { KIND, CODE_LENGTH, readCode, findCode, dayNumber, normalise } = require('../licence');
 const { UserError, localDate } = require('./common');
 const staff = require('./staff');
 
@@ -27,6 +27,16 @@ const addDays = (date, days) => {
 };
 const daysBetween = (from, to) => dayNumber(to) - dayNumber(from);
 
+/** Says what is wrong with a code that did not work, so the shop knows what to check. */
+function wrongCodeMessage(code) {
+  const length = normalise(code).length;
+  if (length === 0) return 'Type or paste the code from ABS.';
+  if (length === 20) return 'That is an old code. ABS POS now uses longer codes: ask ABS for a new one.';
+  if (length < CODE_LENGTH) return `That code is too short: it has ${length} of ${CODE_LENGTH} letters and numbers. Check for a missing line.`;
+  if (length > CODE_LENGTH) return `That code is too long: it has ${length} of ${CODE_LENGTH} letters and numbers. Check for a line typed twice.`;
+  return 'That code is not right for this computer. Check each letter and number, or open the licence file instead.';
+}
+
 /** Notes the time, or reports that the clock went backwards. */
 function checkClock(db, now = new Date()) {
   const lastSeen = getMeta(db, 'last_seen_at');
@@ -38,17 +48,18 @@ function checkClock(db, now = new Date()) {
 }
 
 /**
- * @param {{ machineCode: string, secret: string, now?: Date }} context
+ * @param {{ machineCode: string, publicKeyHex: string, now?: Date }} context
  */
-function status(db, { machineCode, secret, now = new Date() }) {
+function status(db, { machineCode, publicKeyHex, now = new Date() }) {
   const clock = checkClock(db, now);
   const today = localDate(now);
   const base = { machineCode, supportPhone: SUPPORT_PHONE, supportWhatsApp: SUPPORT_WHATSAPP, today };
 
   const savedCode = getMeta(db, 'licence_code');
-  const licence = savedCode ? readCode({ secret, machineCode, code: savedCode }) : null;
+  const licence = savedCode ? readCode({ publicKeyHex, machineCode, code: savedCode }) : null;
   // A saved code that does not match this computer: the database was restored from another one.
-  const movedMachine = Boolean(savedCode && !licence);
+  // (A short code from before 1.1.0 no longer counts, but it is not a move.)
+  const movedMachine = Boolean(savedCode && !licence && normalise(savedCode).length === CODE_LENGTH);
 
   let result;
   if (licence && licence.kind === KIND.LICENCE) {
@@ -82,14 +93,15 @@ function status(db, { machineCode, secret, now = new Date() }) {
 }
 
 /** The yearly code ABS sends after payment. */
-function activate(db, { machineCode, secret, code, now = new Date() }) {
-  const read = readCode({ secret, machineCode, code });
-  if (!read) throw new UserError('That code is not right for this computer. Check each letter and number.');
+function activate(db, { machineCode, publicKeyHex, code, now = new Date() }) {
+  // Pasted text may carry words around the code (an SMS, say).
+  const read = readCode({ publicKeyHex, machineCode, code: findCode(code) || code });
+  if (!read) throw new UserError(wrongCodeMessage(code));
   if (read.kind !== KIND.LICENCE) throw new UserError('That is a support code, not a licence code.');
   const today = localDate(now);
   if (read.date < today) throw new UserError(`That code ended on ${read.date}. Ask ABS for a new one.`);
   const current = getMeta(db, 'licence_code');
-  const currentRead = current ? readCode({ secret, machineCode, code: current }) : null;
+  const currentRead = current ? readCode({ publicKeyHex, machineCode, code: current }) : null;
   if (currentRead?.kind === KIND.LICENCE && currentRead.date > read.date) {
     throw new UserError(`You already have a licence until ${currentRead.date}.`);
   }
@@ -97,16 +109,16 @@ function activate(db, { machineCode, secret, code, now = new Date() }) {
     setMeta(db, 'licence_code', read.code);
     setMeta(db, 'licence_activated_at', nowIso());
   });
-  return status(db, { machineCode, secret, now });
+  return status(db, { machineCode, publicKeyHex, now });
 }
 
 /**
  * A one-time code from ABS support: sets a new owner PIN, or clears the clock lock.
  * @returns {{ kind: 'owner'|'clock', recoveryCode?: string }}
  */
-function useSupportCode(db, { machineCode, secret, code, newPin, now = new Date() }) {
-  const read = readCode({ secret, machineCode, code });
-  if (!read) throw new UserError('That code is not right for this computer. Check each letter and number.');
+function useSupportCode(db, { machineCode, publicKeyHex, code, newPin, now = new Date() }) {
+  const read = readCode({ publicKeyHex, machineCode, code: findCode(code) || code });
+  if (!read) throw new UserError(wrongCodeMessage(code));
   if (read.kind === KIND.LICENCE) throw new UserError('That is a licence code. Enter it on the Licence screen.');
   if (db.prepare('SELECT 1 FROM used_codes WHERE code = ?').get(read.code)) {
     throw new UserError('That code was already used. Ask ABS for a new one.');
@@ -130,4 +142,4 @@ function useSupportCode(db, { machineCode, secret, code, newPin, now = new Date(
   });
 }
 
-module.exports = { status, activate, useSupportCode, checkClock, TRIAL_DAYS, GRACE_DAYS, SUPPORT_PHONE };
+module.exports = { status, activate, useSupportCode, checkClock, wrongCodeMessage, TRIAL_DAYS, GRACE_DAYS, SUPPORT_PHONE };

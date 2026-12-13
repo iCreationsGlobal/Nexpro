@@ -41,6 +41,11 @@ export function Footer() {
                   Features
                 </Link>
               </li>
+              <li>
+                <Link href="/pos" className="hover:text-white transition-colors">
+                  ABS POS for Windows
+                </Link>
+              </li>
               {selfSignupEnabled ? (
                 <>
                   {SHOW_PRICING && (

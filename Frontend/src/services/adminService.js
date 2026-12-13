@@ -101,6 +101,20 @@ const getOnlineStorePendingDomainCount = async () =>
 const updateOnlineStoreDomainStatus = async (id, action) =>
   api.patch(`/admin/online-store/domains/${id}`, { action });
 
+// ABS POS (offline Windows POS) licences
+const getPosLicences = async (params = {}) => api.get('/admin/pos-licences', { params });
+const getPosLicencePayments = async (params = {}) =>
+  api.get('/admin/pos-licences/payments', { params });
+const getPosLicence = async (id) => api.get(`/admin/pos-licences/${id}`);
+const issuePosLicence = async (payload) => api.post('/admin/pos-licences/issue', payload);
+const createPosSupportCode = async (payload) => api.post('/admin/pos-licences/support-code', payload);
+const sendPosLicenceCode = async (id, channel) =>
+  api.post(`/admin/pos-licences/${id}/send`, { channel });
+const updatePosLicence = async (id, payload) => api.patch(`/admin/pos-licences/${id}`, payload);
+/** Public endpoint: a computer's current licence end date (null if it never had one). */
+const getPosMachine = async (machineCode) =>
+  api.get(`/public/pos/machine/${encodeURIComponent(machineCode)}`);
+
 const getOnlineStoreSampleCatalog = async () =>
   api.get('/admin/online-store/sample-catalog');
 const getTenantOnlineStore = async (tenantId) =>
@@ -402,6 +416,14 @@ export default {
   getOnlineStoreDomains,
   getOnlineStorePendingDomainCount,
   updateOnlineStoreDomainStatus,
+  getPosLicences,
+  getPosLicencePayments,
+  getPosLicence,
+  issuePosLicence,
+  createPosSupportCode,
+  sendPosLicenceCode,
+  updatePosLicence,
+  getPosMachine,
   getOnlineStoreSampleCatalog,
   getTenantOnlineStore,
   upsertTenantOnlineStore,

@@ -515,6 +515,58 @@ class SMSService {
     }
   }
 
+  /**
+   * Send an SMS from ABS itself (platform SMS), not on behalf of a business: no tenant, no quota or
+   * credits. Used for messages ABS owes a buyer, such as an ABS POS licence code.
+   * @param {string} phoneNumber
+   * @param {string} message
+   * @param {{ source?: string, context?: object }} [options]
+   * @returns {Promise<{ success: boolean, error?: string, errorCode?: string, messageId?: string }>}
+   */
+  async sendPlatformMessage(phoneNumber, message, options = {}) {
+    const source = options.source || 'platform_sms';
+    const context = options.context || {};
+    const formattedPhone = this.validatePhoneNumber(phoneNumber);
+    let provider = null;
+    let result;
+    try {
+      const config = await getSavedPlatformSmsConfig();
+      if (!config) {
+        result = { success: false, error: 'Platform SMS is not configured', errorCode: 'SMS_NOT_CONFIGURED' };
+      } else if (!formattedPhone) {
+        result = { success: false, error: 'Invalid phone number format', errorCode: 'INVALID_PHONE' };
+      } else {
+        provider = (config.provider || 'termii').toLowerCase();
+        const senders = {
+          termii: this.sendViaTermii,
+          arkesel: this.sendViaArkesel,
+          mnotify: this.sendViaMnotify,
+          twilio: this.sendViaTwilio,
+          africas_talking: this.sendViaAfricasTalking,
+        };
+        result = senders[provider]
+          ? await senders[provider].call(this, config, formattedPhone, message, null)
+          : { success: false, error: `Unsupported SMS provider: ${provider}`, errorCode: 'UNSUPPORTED_PROVIDER' };
+      }
+    } catch (error) {
+      console.error('[SMS] Platform send failed:', error.response?.data || error.message);
+      result = { success: false, error: error.message || 'Failed to send SMS message', errorCode: error.code || 'SMS_SEND_ERROR' };
+    }
+    void this._recordDelivery({
+      tenantId: null,
+      channel: 'sms',
+      provider,
+      source,
+      status: result.success ? 'success' : 'failed',
+      errorCode: result.errorCode || null,
+      errorMessage: result.error || null,
+      recipient: formattedPhone || phoneNumber,
+      subjectOrContext: message ? String(message).slice(0, 80) : null,
+      metadata: { ...context, messageId: result.messageId || null },
+    });
+    return result;
+  }
+
   async sendViaTwilio(config, to, message, from) {
     try {
       const accountSid = config.accountSid;

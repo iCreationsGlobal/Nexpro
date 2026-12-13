@@ -21,7 +21,10 @@ const backup = require('../backup');
 const codes = require('../licence');
 const { localDate } = require('../services/common');
 
-const SECRET = 'test-secret';
+// A throwaway key pair: the real private key is never in the repo or the app.
+const { privateKey: testPrivateKey } = require('node:crypto').generateKeyPairSync('ed25519');
+const PRIVATE = Buffer.from(testPrivateKey.export({ format: 'jwk' }).d, 'base64url').toString('hex');
+const PUBLIC = codes.publicKeyHexFor(PRIVATE);
 const MACHINE = codes.machineCodeFor('test-machine');
 const today = localDate();
 
@@ -137,18 +140,54 @@ test('editing a product without a quantity keeps its stock', () => {
 });
 
 test('codes only work on their machine, and say what they are', () => {
-  const code = codes.makeCode({ secret: SECRET, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: '2027-12-31', serial: 77 });
-  assert.match(code, /^[0-9A-Z]{5}(-[0-9A-Z]{5}){3}$/);
-  const read = codes.readCode({ secret: SECRET, machineCode: MACHINE.toLowerCase(), code: code.toLowerCase().replace(/-/g, ' ') });
+  const code = codes.makeCode({ privateKeyHex: PRIVATE, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: '2027-12-31', serial: 77 });
+  assert.match(code, /^2[0-9A-Z]{3}(-[0-9A-Z]{4}){27}$/);
+  const read = codes.readCode({ publicKeyHex: PUBLIC, machineCode: MACHINE.toLowerCase(), code: code.toLowerCase().replace(/-/g, ' ') });
   assert.deepEqual({ kind: read.kind, date: read.date, serial: read.serial }, { kind: 1, date: '2027-12-31', serial: 77 });
-  assert.equal(codes.readCode({ secret: SECRET, machineCode: codes.machineCodeFor('other'), code }), null);
+  assert.equal(codes.readCode({ publicKeyHex: PUBLIC, machineCode: codes.machineCodeFor('other'), code }), null);
   const typo = code.slice(0, 3) + (code[3] === 'A' ? 'B' : 'A') + code.slice(4);
-  assert.equal(codes.readCode({ secret: SECRET, machineCode: MACHINE, code: typo }), null);
+  assert.equal(codes.readCode({ publicKeyHex: PUBLIC, machineCode: MACHINE, code: typo }), null);
+  const sigTypo = code.slice(0, 100) + (code[100] === 'A' ? 'B' : 'A') + code.slice(101);
+  assert.equal(codes.readCode({ publicKeyHex: PUBLIC, machineCode: MACHINE, code: sigTypo }), null);
+  // Codes made with any other key do not work.
+  const { privateKey: otherKey } = require('node:crypto').generateKeyPairSync('ed25519');
+  const otherHex = Buffer.from(otherKey.export({ format: 'jwk' }).d, 'base64url').toString('hex');
+  const forged = codes.makeCode({ privateKeyHex: otherHex, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: '2027-12-31' });
+  assert.equal(codes.readCode({ publicKeyHex: PUBLIC, machineCode: MACHINE, code: forged }), null);
+});
+
+test('codes are found in licence files and pasted messages', () => {
+  const code = codes.makeCode({ privateKeyHex: PRIVATE, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: '2027-12-31' });
+  const file = `ABS POS licence\r\nMachine: ${MACHINE}\r\nWorks until: 2027-12-31\r\n\r\n${code.split('-').join(' ').match(/.{1,40}/g).join('\r\n')}\r\n`;
+  assert.equal(codes.findCode(file), code);
+  assert.equal(codes.findCode(`Your ABS POS licence code: ${code}. Thank you.`), code);
+  assert.equal(codes.findCode(code.replace(/-/g, '').toLowerCase()), code);
+  assert.equal(codes.findCode('Machine: 7K3D-9QWX'), null);
+});
+
+test('a wrong code says what to check', () => {
+  const db = freshShop().db;
+  const context = { machineCode: MACHINE, publicKeyHex: PUBLIC };
+  const code = codes.makeCode({ privateKeyHex: PRIVATE, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: '2027-12-31' });
+  expectUserError(() => licence.activate(db, { ...context, code: 'ABCDE-FGHJK-MNPQR-STVWX' }), /old code/);
+  expectUserError(() => licence.activate(db, { ...context, code: code.slice(0, 100) }), /too short/);
+  const groups = code.split('-');
+  const typedTwice = [...groups.slice(0, 10), groups[9], ...groups.slice(10)].join('-');
+  expectUserError(() => licence.activate(db, { ...context, code: typedTwice }), /too long/);
+  expectUserError(() => licence.activate(db, { ...context, code: code.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')) }), /not right for this computer/);
+  assert.equal(licence.activate(db, { ...context, code: `Code: ${code}` }).state, 'active');
+});
+
+test('the app ships the public key only', () => {
+  const real = require('../licence-public-key');
+  assert.match(real, /^[0-9a-f]{64}$/);
+  const shipped = fs.readdirSync(path.join(__dirname, '..'));
+  assert.ok(!shipped.some((name) => /private/i.test(name)), 'no private key inside electron/');
 });
 
 test('trial, licence, grace and expiry', () => {
   const { db } = freshShop();
-  const context = { machineCode: MACHINE, secret: SECRET };
+  const context = { machineCode: MACHINE, publicKeyHex: PUBLIC };
   const day = (offset) => new Date(Date.now() + offset * 24 * 60 * 60 * 1000);
   assert.equal(licence.status(db, { ...context, now: day(0) }).state, 'trial');
   assert.equal(licence.status(db, { ...context, now: day(0) }).daysLeft, 14);
@@ -158,23 +197,23 @@ test('trial, licence, grace and expiry', () => {
   assert.equal(expired.canSell, false);
 
   const until = localDate(day(30));
-  const code = codes.makeCode({ secret: SECRET, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: until });
+  const code = codes.makeCode({ privateKeyHex: PRIVATE, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: until });
   const active = licence.activate(db, { ...context, code, now: day(20) });
   assert.equal(active.state, 'active');
   assert.equal(licence.status(db, { ...context, now: day(35) }).state, 'grace');
   assert.equal(licence.status(db, { ...context, now: day(50) }).state, 'expired');
-  const shorter = codes.makeCode({ secret: SECRET, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: localDate(day(25)) });
+  const shorter = codes.makeCode({ privateKeyHex: PRIVATE, machineCode: MACHINE, kind: codes.KIND.LICENCE, date: localDate(day(25)) });
   expectUserError(() => licence.activate(db, { ...context, code: shorter, now: day(20) }), /already have a licence/);
 });
 
 test('a clock moved back stops selling until a clock code is used once', () => {
   const { db } = freshShop();
-  const context = { machineCode: MACHINE, secret: SECRET };
+  const context = { machineCode: MACHINE, publicKeyHex: PUBLIC };
   licence.status(db, { ...context, now: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000) });
   const back = licence.status(db, { ...context, now: new Date() });
   assert.equal(back.clockProblem, true);
   assert.equal(back.canSell, false);
-  const code = codes.makeCode({ secret: SECRET, machineCode: MACHINE, kind: codes.KIND.CLOCK_RESET, date: today });
+  const code = codes.makeCode({ privateKeyHex: PRIVATE, machineCode: MACHINE, kind: codes.KIND.CLOCK_RESET, date: today });
   assert.equal(licence.useSupportCode(db, { ...context, code }).kind, 'clock');
   assert.equal(licence.status(db, { ...context }).clockProblem, false);
   expectUserError(() => licence.useSupportCode(db, { ...context, code }), /already used/);
@@ -182,10 +221,10 @@ test('a clock moved back stops selling until a clock code is used once', () => {
 
 test('owner support code sets a new PIN', () => {
   const { db, owner } = freshShop();
-  const context = { machineCode: MACHINE, secret: SECRET };
-  const old = codes.makeCode({ secret: SECRET, machineCode: MACHINE, kind: codes.KIND.OWNER_RESET, date: '2025-01-05' });
+  const context = { machineCode: MACHINE, publicKeyHex: PUBLIC };
+  const old = codes.makeCode({ privateKeyHex: PRIVATE, machineCode: MACHINE, kind: codes.KIND.OWNER_RESET, date: '2025-01-05' });
   expectUserError(() => licence.useSupportCode(db, { ...context, code: old, newPin: '4321' }), /run out/);
-  const code = codes.makeCode({ secret: SECRET, machineCode: MACHINE, kind: codes.KIND.OWNER_RESET, date: today });
+  const code = codes.makeCode({ privateKeyHex: PRIVATE, machineCode: MACHINE, kind: codes.KIND.OWNER_RESET, date: today });
   assert.equal(licence.useSupportCode(db, { ...context, code, newPin: '4321' }).kind, 'owner');
   assert.equal(staff.signIn(db, { staffId: owner.id, pin: '4321' }).id, owner.id);
 });

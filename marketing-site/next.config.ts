@@ -29,6 +29,19 @@ function onlineStoreOrigin(): string {
   return ONLINE_STORE_FALLBACK;
 }
 
+/**
+ * Backend API origin, picked exactly like API_URL in lib/constants.ts: NEXT_PUBLIC_API_URL if set,
+ * else the production API in builds and the demo API in `next dev`.
+ */
+function apiOrigin(): string {
+  return normalizeOrigin(
+    process.env.NEXT_PUBLIC_API_URL ||
+      (process.env.NODE_ENV !== "production"
+        ? "https://demo-api.africanbusinesssuite.com"
+        : "https://api.africanbusinesssuite.com"),
+  );
+}
+
 function hostFromOrigin(origin: string): string | null {
   try {
     const host = new URL(origin).host;
@@ -49,6 +62,7 @@ const nextConfig: NextConfig = {
     const appUrl = normalizeOrigin(
       process.env.NEXT_PUBLIC_APP_URL || "https://myapp.africanbusinesssuite.com",
     );
+    const apiUrl = apiOrigin();
     const storeUrl = onlineStoreOrigin();
     const storeHost = hostFromOrigin(storeUrl);
     /** Skip when Host already is the Online Store — prevents self-redirect loops. */
@@ -73,6 +87,18 @@ const nextConfig: NextConfig = {
 
     return [
       { source: "/signup", destination: `${appUrl}/signup`, permanent: false },
+      // ABS POS installer: pretty links on this site → the API, which sends the newest .exe.
+      // Not permanent, so the target can move.
+      {
+        source: "/download/abs-pos",
+        destination: `${apiUrl}/api/public/pos/download?arch=x64`,
+        permanent: false,
+      },
+      {
+        source: "/download/abs-pos-32",
+        destination: `${apiUrl}/api/public/pos/download?arch=ia32`,
+        permanent: false,
+      },
       { source: "/login", destination: `${appUrl}/login`, permanent: false },
       // Live Online Store + legacy ABS template path → storefront project
       toStore("/shop", `${storeUrl}/shop`),

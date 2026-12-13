@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/toast';
 import PinPad from '@/components/simple/PinPad';
 import { Field, inputClass } from '@/components/simple/bits';
 import { LicenceDialog, licenceSummary } from '@/components/LicencePanel';
+import CodeInput, { CODE_CHARS } from '@/components/CodeInput';
 import { useApp } from '@/context/AppContext';
 import { call } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -187,7 +188,7 @@ function ForgotPinDialog({ open, onOpenChange }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(92vw,38rem)]">
+      <DialogContent className="max-h-[94vh] w-[min(94vw,44rem)] overflow-y-auto">
         <DialogTitle>{newRecovery ? 'Your new recovery code' : 'Set a new owner PIN'}</DialogTitle>
         <DialogDescription className="sr-only">Use your recovery code or a code from ABS.</DialogDescription>
         {newRecovery ? (
@@ -213,25 +214,29 @@ function ForgotPinDialog({ open, onOpenChange }) {
             {mode === 'support' ? (
               <p className="rounded-2xl bg-muted/60 p-4 text-base">
                 Call or WhatsApp ABS on <strong>{licence?.supportPhone}</strong> and read out this machine code:{' '}
-                <strong className="font-mono text-lg tracking-widest">{licence?.machineCode}</strong>. ABS gives you a code that works once, today.
+                <strong className="font-mono text-lg tracking-widest">{licence?.machineCode}</strong>. ABS sends you a code that works once, today. Type it below.
               </p>
             ) : null}
-            <Field label={mode === 'recovery' ? 'Recovery code' : 'Code from ABS'} icon={KeyRound}>
-              <input
-                autoFocus
-                value={code}
-                onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(''); }}
-                placeholder={mode === 'recovery' ? 'XXXX-XXXX-XXXX' : 'XXXXX-XXXXX-XXXXX-XXXXX'}
-                spellCheck={false}
-                className={`${inputClass} font-mono tracking-wider`}
-              />
-            </Field>
+            {mode === 'recovery' ? (
+              <Field label="Recovery code" icon={KeyRound}>
+                <input
+                  autoFocus
+                  value={code}
+                  onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(''); }}
+                  placeholder="XXXX-XXXX-XXXX"
+                  spellCheck={false}
+                  className={`${inputClass} font-mono tracking-wider`}
+                />
+              </Field>
+            ) : (
+              <CodeInput value={code} onChange={(next) => { setCode(next); setError(''); }} allowFile={false} autoFocus />
+            )}
             <div className="grid grid-cols-2 gap-4">
               {pinInput(pin, setPin, 'New PIN')}
               {pinInput(pin2, setPin2, 'New PIN again')}
             </div>
             {error ? <p role="alert" className="text-base font-semibold text-red-700">{error}</p> : null}
-            <Button type="button" variant="brand" loading={busy} disabled={!code} onClick={submit} className="h-14 w-full rounded-2xl text-lg font-bold">
+            <Button type="button" variant="brand" loading={busy} disabled={mode === 'support' ? code.length < CODE_CHARS : !code} onClick={submit} className="h-14 w-full rounded-2xl text-lg font-bold">
               Set new PIN
             </Button>
           </div>

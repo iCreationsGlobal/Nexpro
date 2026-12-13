@@ -261,6 +261,32 @@ const publicRentalAvailabilityLimiter = rateLimit({
   validate: false,
 });
 
+/**
+ * ABS POS licence checkout from the website (POST): each one opens a Paystack checkout.
+ */
+const posLicenceCheckoutLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.ip || req.connection?.remoteAddress || 'unknown',
+  handler: createErrorHandler('Too many tries. Please wait a few minutes and try again.'),
+  validate: false,
+});
+
+/**
+ * ABS POS licence lookups from the website (machine code, checkout result polling).
+ */
+const posLicenceLookupLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.ip || req.connection?.remoteAddress || 'unknown',
+  handler: createErrorHandler('Too many requests. Please try again shortly.'),
+  validate: false,
+});
+
 module.exports = {
   generalLimiter,
   authLimiter,
@@ -278,4 +304,6 @@ module.exports = {
   guestCheckoutLimiter,
   marketerWriteLimiter,
   whatsappUnlockLimiter,
+  posLicenceCheckoutLimiter,
+  posLicenceLookupLimiter,
 };

@@ -8,13 +8,8 @@ const fs = require('node:fs');
 const { openDatabase } = require('./db');
 const { getMachineId } = require('./machine');
 const { machineCodeFor } = require('./licence');
-// The licence key is kept out of git; without it the app cannot check codes (see README).
-let secret = null;
-try {
-  secret = require('./licence-secret');
-} catch {
-  secret = null;
-}
+// Checks licence codes; the key that makes them is only on the ABS server (see README).
+const publicKeyHex = require('./licence-public-key');
 const { createApi } = require('./api');
 const backup = require('./backup');
 const products = require('./services/products');
@@ -125,11 +120,6 @@ async function restartWithBackup(file) {
 }
 
 function start() {
-  if (!secret) {
-    dialog.showErrorBox('ABS POS is missing its licence key', 'This copy was built without electron/licence-secret.js.\n\nCall ABS support on 055 515 5972.');
-    app.exit(1);
-    return;
-  }
   fs.mkdirSync(dataDir(), { recursive: true });
   try {
     db = openDatabase(dbFile());
@@ -145,7 +135,7 @@ function start() {
     dbFile: dbFile(),
     backupsDir: backupsDir(),
     machineCode,
-    secret,
+    publicKeyHex,
     version: app.getVersion(),
     getWindow: () => mainWindow,
     restartWithBackup,

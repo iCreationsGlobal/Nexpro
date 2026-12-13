@@ -5,8 +5,10 @@
  * - owner: products, expenses, reports, settings, staff and backups
  */
 const { dialog, shell, webContents } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const { getMetaJson } = require('./db');
+const { findCode } = require('./licence');
 const { UserError, localDate } = require('./services/common');
 const staff = require('./services/staff');
 const products = require('./services/products');
@@ -26,7 +28,7 @@ const print = require('./print');
  *   dbFile: string,
  *   backupsDir: string,
  *   machineCode: string,
- *   secret: string,
+ *   publicKeyHex: string,
  *   version: string,
  *   getWindow: () => import('electron').BrowserWindow | null,
  *   restartWithBackup: (file: string) => Promise<void>,
@@ -34,11 +36,11 @@ const print = require('./print');
  * }} context
  */
 function createApi(context) {
-  const { db, backupsDir, machineCode, secret, version, getWindow, restartWithBackup, log } = context;
+  const { db, backupsDir, machineCode, publicKeyHex, version, getWindow, restartWithBackup, log } = context;
   let session = null;
   let pendingImport = null;
 
-  const licenceStatus = () => licence.status(db, { machineCode, secret });
+  const licenceStatus = () => licence.status(db, { machineCode, publicKeyHex });
   const notify = (notice) => {
     const win = getWindow();
     if (win && !win.isDestroyed()) win.webContents.send('abs:notice', notice);
@@ -106,12 +108,24 @@ function createApi(context) {
     'support.useCode': {
       access: 'public',
       run: (args) => {
-        const result = licence.useSupportCode(db, { machineCode, secret, code: args?.code, newPin: args?.newPin });
+        const result = licence.useSupportCode(db, { machineCode, publicKeyHex, code: args?.code, newPin: args?.newPin });
         if (result.owner) session = result.owner;
         return result;
       },
     },
-    'licence.activate': { access: 'public', run: (args) => licence.activate(db, { machineCode, secret, code: args?.code }) },
+    'licence.activate': { access: 'public', run: (args) => licence.activate(db, { machineCode, publicKeyHex, code: args?.code }) },
+    // The licence file from the website or ABS (by USB stick, say): returns the code in it.
+    'licence.openFile': {
+      access: 'public',
+      run: async () => {
+        const file = await openDialog([{ name: 'ABS POS licence', extensions: ['txt', 'abslicence'] }]);
+        if (!file) return null;
+        if (fs.statSync(file).size > 64 * 1024) throw new UserError('That is not an ABS POS licence file.');
+        const code = findCode(fs.readFileSync(file, 'utf8'));
+        if (!code) throw new UserError('There is no ABS POS code in that file.');
+        return code;
+      },
+    },
 
     'products.list': { access: 'staff', run: () => products.listProducts(db) },
     'products.findByCode': { access: 'staff', run: (args) => products.findByCode(db, args?.code) },

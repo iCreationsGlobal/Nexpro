@@ -1,22 +1,32 @@
 #!/usr/bin/env node
 /**
- * Makes ABS POS codes for a shop. Run from pos-desktop/:
+ * Makes ABS POS codes by hand, as a backup to the control panel (/admin/pos-licences), which is
+ * where codes are normally made. Run from pos-desktop/:
  *
  *   npm run licence -- licence XXXX-XXXX            yearly licence, ends one year from today
  *   npm run licence -- licence XXXX-XXXX 2027-12-31  licence ending on a given day
  *   npm run licence -- owner XXXX-XXXX              lets the owner set a new PIN (works once, today)
  *   npm run licence -- clock XXXX-XXXX              clears a computer-date lock (works once, today)
  *
- * XXXX-XXXX is the machine code the shop reads from its Licence screen.
+ * XXXX-XXXX is the machine code the shop reads from its Licence screen. Needs the private key in
+ * tools/licence-private-key.txt (or ABS_POS_LICENCE_PRIVATE_KEY); see README.
  */
-let secret;
-try {
-  secret = require('../electron/licence-secret');
-} catch {
-  console.error('No licence key at electron/licence-secret.js. Copy it back from where it is kept (see README).');
+const fs = require('node:fs');
+const path = require('node:path');
+const { KIND, makeCode, normalise, publicKeyHexFor } = require('../electron/licence');
+const publicKeyHex = require('../electron/licence-public-key');
+
+const keyFile = path.join(__dirname, 'licence-private-key.txt');
+const privateKeyHex = (process.env.ABS_POS_LICENCE_PRIVATE_KEY
+  || (fs.existsSync(keyFile) ? fs.readFileSync(keyFile, 'utf8') : '')).trim();
+if (!/^[0-9a-f]{64}$/i.test(privateKeyHex)) {
+  console.error('No private key at tools/licence-private-key.txt. Copy it back from where it is kept (see README).');
   process.exit(1);
 }
-const { KIND, makeCode, normalise } = require('../electron/licence');
+if (publicKeyHexFor(privateKeyHex) !== publicKeyHex) {
+  console.error('That private key does not match electron/licence-public-key.js, so its codes would not work.');
+  process.exit(1);
+}
 
 const [type, machine, until] = process.argv.slice(2);
 const kinds = { licence: KIND.LICENCE, owner: KIND.OWNER_RESET, clock: KIND.CLOCK_RESET };
@@ -44,10 +54,15 @@ if (kinds[type] === KIND.LICENCE) {
   }
 }
 
-const code = makeCode({ secret, machineCode: machine, kind: kinds[type], date });
+const code = makeCode({ privateKeyHex, machineCode: machine, kind: kinds[type], date });
 const what = {
   licence: `Licence, works until ${date}`,
   owner: 'Owner PIN reset, works once, today only',
   clock: 'Computer date reset, works once, today only',
 }[type];
-console.log(`\n  ${code}\n\n  ${what}\n  Machine ${machine.toUpperCase()}\n`);
+const rows = code.split('-').reduce((lines, part, i) => {
+  if (i % 7 === 0) lines.push([]);
+  lines[lines.length - 1].push(part);
+  return lines;
+}, []).map((line) => `  ${line.join('-')}`).join('\n');
+console.log(`\n${rows}\n\n  ${what}\n  Machine ${machine.toUpperCase()}\n`);

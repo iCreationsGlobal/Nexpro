@@ -256,6 +256,10 @@ app.use('/api/deliveries', deliveryRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/quotes', quoteRoutes);
 app.use('/api/pricing', pricingRoutes);
+// ABS POS licences (before /api/public and /api/admin so their own routers answer first)
+const posLicenceRoutes = require('./routes/posLicenceRoutes');
+app.use('/api/public/pos', posLicenceRoutes.publicRouter);
+app.use('/api/admin/pos-licences', posLicenceRoutes.adminRouter);
 app.use('/api/public', publicRoutes);
 app.use('/api/feedback', feedbackRoutes);
 // Alias: some clients / docs referred to customer feedback as "reviews"

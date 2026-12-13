@@ -108,6 +108,7 @@ const AdminJobs = lazy(() => import('./pages/admin/AdminJobs'));
 const AdminExpenses = lazy(() => import('./pages/admin/AdminExpenses'));
 const AdminRoles = lazy(() => import('./pages/admin/AdminRoles'));
 const AdminBilling = lazy(() => import('./pages/admin/AdminBilling'));
+const AdminPosLicences = lazy(() => import('./pages/admin/AdminPosLicences'));
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'));
 const AdminHealth = lazy(() => import('./pages/admin/AdminHealth'));
 const AdminOpsAssets = lazy(() => import('./pages/admin/AdminOpsAssets'));
@@ -475,6 +476,7 @@ function AppContent() {
             <Route path="jobs" element={<HideForBootstrapSuperAdmin><AdminJobs /></HideForBootstrapSuperAdmin>} />
             <Route path="expenses" element={<HideForBootstrapSuperAdmin><AdminExpenses /></HideForBootstrapSuperAdmin>} />
             <Route path="billing" element={<AdminBilling />} />
+            <Route path="pos-licences" element={<AdminPosLicences />} />
             <Route path="roles" element={<Navigate to="/admin/settings?tab=roles" replace />} />
             <Route path="reports" element={<AdminReports />} />
             <Route path="health" element={<AdminHealth />} />

@@ -25,6 +25,7 @@ import {
   BadgePercent,
   Store,
   Server,
+  Monitor,
 } from 'lucide-react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -75,6 +76,7 @@ const menuItems = [
   { path: '/admin/jobs', icon: Briefcase, label: 'Jobs' },
   { path: '/admin/expenses', icon: Receipt, label: 'Expenses' },
   { path: '/admin/billing', icon: Currency, label: 'Billing' },
+  { path: '/admin/pos-licences', icon: Monitor, label: 'ABS POS' },
   { path: '/admin/reports', icon: FileSearch, label: 'Reports' },
   { path: '/admin/health', icon: AlertTriangle, label: 'System Health', badgeKey: 'healthIssues' },
   { path: '/admin/ops', icon: Server, label: 'IT Ops' },
@@ -195,6 +197,7 @@ const AdminLayout = () => {
           '/admin/jobs': 'jobs.view',
           '/admin/expenses': 'expenses.view',
           '/admin/billing': 'billing.view',
+          '/admin/pos-licences': 'billing.view',
           '/admin/reports': 'reports.view',
           '/admin/health': 'health.view',
           '/admin/ops': 'ops.view',

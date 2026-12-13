@@ -1,5 +1,7 @@
 release/
 dist/
 node_modules/
-# Signs licence codes. Kept off GitHub; back it up (see README).
+# Makes licence codes. Kept off GitHub and out of the installer; back it up (see README).
+tools/licence-private-key.txt
+# The old (before 1.1.0) shared licence key. No longer used; safe to delete.
 electron/licence-secret.js

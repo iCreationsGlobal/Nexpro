@@ -48,6 +48,13 @@ export function Header() {
               Features
             </Link>
             <Link
+              href="/pos"
+              aria-current={pathname === '/pos' ? 'page' : undefined}
+              className="text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
+            >
+              ABS POS
+            </Link>
+            <Link
               href="/sales-agent"
               className="text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
             >
@@ -132,6 +139,14 @@ export function Header() {
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Features
+              </Link>
+              <Link
+                href="/pos"
+                aria-current={pathname === '/pos' ? 'page' : undefined}
+                className="text-lg font-medium text-gray-700 hover:text-gray-900 py-2"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                ABS POS for Windows
               </Link>
               <Link
                 href="/sales-agent"

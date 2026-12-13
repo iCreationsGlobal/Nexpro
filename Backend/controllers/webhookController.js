@@ -843,6 +843,16 @@ exports.handlePaystackWebhook = async (req, res) => {
           metadata.tenantId || metadata.tenant_id,
           credited ? (credited.alreadyRecorded ? 'already' : 'ok') : 'skipped'
         );
+      } else if (String(metadata.type || '').toLowerCase() === 'abs_pos_licence') {
+        // ABS POS licence bought on africanbusinesssuite.com/pos: extend the licence and send the code
+        // (once, even if the buyer's browser confirmed it first).
+        const { applyPaystackTransaction } = require('../services/posLicenceService');
+        const applied = await applyPaystackTransaction(tx, 'webhook');
+        console.log(
+          '[Paystack Webhook] ABS POS licence:',
+          reference,
+          applied?.codeRow ? (applied.alreadyRecorded ? 'already' : 'code made') : 'skipped'
+        );
       }
     } else if (event === 'subscription.create') {
       const sub = data;
