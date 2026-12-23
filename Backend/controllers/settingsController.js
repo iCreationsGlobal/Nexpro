@@ -969,6 +969,7 @@ exports.updateSubscriptionSettings = async (req, res, next) => {
 exports.getPayrollSettings = async (req, res, next) => {
   try {
     const payroll = await getSettingValue(req.tenantId, 'payroll', {
+      payeMethod: 'gra_bands',
       incomeTaxRate: 0.15,
       ssnitEmployeeRate: 0.055,
       ssnitEmployerRate: 0.13,

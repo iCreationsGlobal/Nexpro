@@ -7,40 +7,33 @@ const {
   Setting
 } = require('../models');
 const accountingService = require('../services/accountingService');
+const payrollTax = require('../services/payrollTaxService');
 const { applyTenantFilter, sanitizePayload } = require('../utils/tenantUtils');
 const { getPagination } = require('../utils/paginationUtils');
+
+const DEFAULT_PAYROLL_SETTINGS = {
+  // PAYE on GRA's graduated bands. Set payeMethod 'flat' to use incomeTaxRate on gross instead.
+  payeMethod: 'gra_bands',
+  incomeTaxRate: 0.15,
+  ssnitEmployeeRate: 0.055,
+  ssnitEmployerRate: 0.13,
+  bonusTaxRate: 0.05,
+  overtimeRate: 1.5
+};
 
 const getPayrollSettings = async (tenantId) => {
   const payrollSetting = await Setting.findOne({
     where: applyTenantFilter(tenantId, { key: 'payroll' })
   });
-  return payrollSetting?.value || {
-    incomeTaxRate: 0.15,
-    ssnitEmployeeRate: 0.055,
-    ssnitEmployerRate: 0.13,
-    bonusTaxRate: 0.05,
-    overtimeRate: 1.5
-  };
+  const saved = payrollSetting?.value && typeof payrollSetting.value === 'object' ? payrollSetting.value : {};
+  return { ...DEFAULT_PAYROLL_SETTINGS, ...saved };
 };
 
-const computeEmployeePayroll = (employee, settings) => {
-  const salary = parseFloat(employee.salaryAmount || 0);
-  const gross = salary;
-  const incomeTax = parseFloat((gross * (settings.incomeTaxRate || 0)).toFixed(2));
-  const ssnitEmployee = parseFloat((gross * (settings.ssnitEmployeeRate || 0)).toFixed(2));
-  const ssnitEmployer = parseFloat((gross * (settings.ssnitEmployerRate || 0)).toFixed(2));
-
-  const net = parseFloat((gross - incomeTax - ssnitEmployee).toFixed(2));
-
-  return {
-    gross,
-    incomeTax,
-    ssnitEmployee,
-    ssnitEmployer,
-    net,
-    allowances: [],
-    deductions: []
-  };
+/** Who did something to a run, kept on the run so it still shows if the user is later removed. */
+const actorFromRequest = (req) => {
+  const user = req.user;
+  if (!user?.id) return null;
+  return { id: user.id, name: user.name || user.email || null, email: user.email || null };
 };
 
 exports.getPayrollRuns = async (req, res, next) => {
@@ -144,19 +137,12 @@ exports.createPayrollRun = async (req, res, next) => {
 
     const settings = await getPayrollSettings(req.tenantId);
 
-    let totalGross = 0;
-    let totalNet = 0;
-    let totalTax = 0;
-    let totalEmployerContribution = 0;
-
+    const payrolls = [];
     const entriesPayload = [];
 
     employees.forEach((employee) => {
-      const payroll = computeEmployeePayroll(employee, settings);
-      totalGross += payroll.gross;
-      totalNet += payroll.net;
-      totalTax += payroll.incomeTax + payroll.ssnitEmployee;
-      totalEmployerContribution += payroll.ssnitEmployer;
+      const payroll = payrollTax.computeEmployeePayroll(employee, settings, periodEnd);
+      payrolls.push(payroll);
 
       entriesPayload.push({
         employeeId: employee.id,
@@ -164,32 +150,43 @@ exports.createPayrollRun = async (req, res, next) => {
         netPay: payroll.net,
         allowances: payroll.allowances,
         deductions: payroll.deductions,
-        taxes: [
-          { type: 'income_tax', label: 'PAYE', amount: payroll.incomeTax },
-          { type: 'ssnit_employee', label: 'SSNIT Employee', amount: payroll.ssnitEmployee },
-          { type: 'ssnit_employer', label: 'SSNIT Employer', amount: payroll.ssnitEmployer }
-        ],
+        taxes: payrollTax.taxLines(payroll),
         metadata: {
           employee: {
             firstName: employee.firstName,
             lastName: employee.lastName,
-            jobTitle: employee.jobTitle
-          }
+            jobTitle: employee.jobTitle,
+            department: employee.department || null,
+            payFrequency: employee.payFrequency || 'monthly'
+          },
+          chargeableIncome: payroll.chargeableIncome,
+          payeMethod: payroll.payeMethod,
+          effectivePayeRate: payroll.effectivePayeRate
         }
       });
     });
+
+    const totals = payrollTax.summarizeRun(payrolls);
 
     const run = await PayrollRun.create({
       periodStart,
       periodEnd,
       payDate,
       status: 'draft',
-      totalGross,
-      totalNet,
-      totalTax,
+      totalGross: totals.gross,
+      totalNet: totals.net,
+      // PAYE + employee SSNIT: what comes out of employees' pay. Employer SSNIT is in metadata.totals.
+      totalTax: totals.employeeDeductions,
       totalEmployees: employees.length,
       notes: notes || null,
-      metadata: { settingsUsed: settings },
+      metadata: {
+        settingsUsed: settings,
+        payeTable: payrollTax.payeTableLabel(settings, periodEnd),
+        ssnitMonthlyCeiling: payrollTax.ssnitCeilingFor(periodEnd),
+        totals,
+        generatedBy: actorFromRequest(req),
+        generatedAt: new Date().toISOString()
+      },
       tenantId: req.tenantId
     });
 
@@ -372,7 +369,12 @@ exports.postPayrollRun = async (req, res, next) => {
 
     await run.update({
       status: 'approved', // Changed from 'posted' to match enum values
-      journalEntryId: journal.id
+      journalEntryId: journal.id,
+      metadata: {
+        ...(run.metadata && typeof run.metadata === 'object' ? run.metadata : {}),
+        postedBy: actorFromRequest(req),
+        postedAt: new Date().toISOString()
+      }
     });
 
     const updatedRun = await PayrollRun.findOne({
