@@ -122,6 +122,7 @@ const BankStatementLine = require('./BankStatementLine');
 const BankMatch = require('./BankMatch');
 const BankReconciliation = require('./BankReconciliation');
 const BankClearedLine = require('./BankClearedLine');
+const AuditEvent = require('./AuditEvent');
 const DealerProductPrice = require('./DealerProductPrice');
 const SalesAgent = require('./SalesAgent');
 const SalesAgentCode = require('./SalesAgentCode');
@@ -1215,6 +1216,7 @@ module.exports = {
   BankMatch,
   BankReconciliation,
   BankClearedLine,
+  AuditEvent,
   DealerProductPrice,
   SalesAgent,
   SalesAgentCode,

@@ -539,6 +539,9 @@ const migrate = async () => {
     // Banking: imported statements, what they match in the books, and reconciliations
     await require('./create-banking')({ closeConnection: false });
 
+    // Audit trail: who added, changed or deleted what
+    await require('./create-audit-events')({ closeConnection: false });
+
     console.log('\n✅ Database migration completed successfully!');
     console.log('📊 Incremental schema updates applied.');
     console.log('👤 User model has been enhanced with new fields.');

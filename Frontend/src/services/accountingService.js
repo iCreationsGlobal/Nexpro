@@ -69,7 +69,10 @@ const getMonthClosing = async (month) => api.get(month ? `/accounting/closing?mo
 const closeMonth = async (month) => api.post('/accounting/closing', { month }, { timeout: 180000 });
 const reopenMonth = async (payload) => api.post('/accounting/closing/reopen', payload);
 
+const getAuditTrail = async (params) => api.get(`/accounting/audit?${new URLSearchParams(params)}`);
+
 export default {
+  getAuditTrail,
   getMonthClosing,
   closeMonth,
   reopenMonth,

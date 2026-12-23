@@ -94,6 +94,7 @@ const {
   BankMatch,
   BankReconciliation,
   BankClearedLine,
+  AuditEvent,
   DealerProductPrice,
   SalesAgentCommission,
   PartnerProgramSettings,
@@ -199,6 +200,7 @@ async function del(Model, where, opts = {}) {
     return await inSavepoint(Model.sequelize, transaction, (tx) => Model.destroy({
       where,
       ...destroyOpts,
+      audit: false, // the audit trail goes too
       ...(tx ? { transaction: tx } : {}),
     }));
   } catch (err) {
@@ -293,6 +295,7 @@ async function deleteTenantData(tenantId, transaction = null, resetOptions = {})
   if (jobIds.length) await del(JobItem, { jobId: jobIds }, options);
   if (jobIds.length) await del(MaterialMovement, { jobId: jobIds }, options);
 
+  await del(AuditEvent, { tenantId: id }, options);
   await del(BankMatch, { tenantId: id }, options);
   await del(BankClearedLine, { tenantId: id }, options);
   await del(BankStatementLine, { tenantId: id }, options);

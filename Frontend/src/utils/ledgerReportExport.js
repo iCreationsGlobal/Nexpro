@@ -35,6 +35,15 @@ export const downloadTransactionsCsv = (data, { businessName }) =>
     fileName([data.title, data.startDate, data.endDate]),
   );
 
+/** @param {Array<Array<string|number>>} rows - when, who, what was done, kind, record, amount, details */
+export const downloadAuditCsv = (rows, { businessName }) =>
+  download(
+    ['When', 'Who', 'Action', 'Kind', 'Record', 'Amount', 'Details'],
+    rows.map((row) => row.map((value) => (typeof value === 'string' ? safeText(value) : value ?? ''))),
+    [[safeText(businessName)], ['Audit trail']],
+    fileName(['audit-trail', new Date().toISOString().slice(0, 10)]),
+  );
+
 export const downloadStatementCsv = (data, { businessName }) =>
   download(
     ['Date', 'Transaction', 'Reference', 'Billed', 'Paid', 'Owed'],

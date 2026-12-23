@@ -12,6 +12,7 @@ const { sequelize } = require('../config/database');
 const { Account, BankStatementLine, BankMatch, BankReconciliation, BankClearedLine, Expense, Setting, User } = require('../models');
 const bookkeepingService = require('./bookkeepingService');
 const { sumByAccount } = require('./accountingReportService');
+const auditTrail = require('./auditTrailService');
 const { parseStatement } = require('../utils/bankStatementParse');
 
 const { MONEY_SETTING_KEY, withTenantLock, postPlans, resolveAccounts, linesFromNet, loadPosted, netByAccount } = bookkeepingService;
@@ -158,7 +159,16 @@ const saveMethods = async (tenantId, chosen, context, transaction) => {
     if (account.isActive === false) throw inputError(`${account.name} is closed`);
     methods[method] = accountId;
   });
+  const before = setting.value?.methods || {};
   await setting.update({ value: { ...setting.value, methods } }, { transaction });
+
+  const nameOf = (id) => context.accounts.find((account) => account.id === id)?.name || null;
+  const changes = Object.fromEntries(METHODS
+    .filter((method) => (before[method] || null) !== (methods[method] || null))
+    .map((method) => [method, { from: nameOf(before[method]), to: nameOf(methods[method]) }]));
+  if (Object.keys(changes).length) {
+    auditTrail.record({ tenantId, action: 'changed', entityType: 'payment_accounts', label: 'Where payments go', changes, transaction });
+  }
 };
 
 /**

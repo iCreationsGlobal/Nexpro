@@ -46,6 +46,7 @@ const { checkRouteAccess } = require('./middleware/featureAccess');
 
 // Import models to ensure relationships are set up
 require('./models');
+require('./services/auditTrailService').registerAuditTrail();
 
 // Import routes
 const authRoutes = require('./routes/authRoutes');
@@ -178,6 +179,8 @@ app.use('/api', csrfProtection);
 
 // Input sanitization - XSS protection for all inputs
 app.use('/api', sanitizeInputs);
+// Who is making the request, for the audit trail
+app.use('/api', require('./utils/requestContext').requestContext);
 app.use('/api', checkRouteAccess);
 
 // Logging

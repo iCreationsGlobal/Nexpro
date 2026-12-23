@@ -11,6 +11,7 @@ const recurringJournalService = require('../services/recurringJournalService');
 const bookkeepingCheckService = require('../services/bookkeepingCheckService');
 const ledgerReportService = require('../services/ledgerReportService');
 const monthClosingService = require('../services/monthClosingService');
+const auditTrailService = require('../services/auditTrailService');
 const { getClosedThrough } = require('../utils/closedBooks');
 const { applyTenantFilter, sanitizePayload } = require('../utils/tenantUtils');
 const { getPagination } = require('../utils/paginationUtils');
@@ -541,6 +542,9 @@ const sendReport = (load) => async (req, res, next) => {
     next(error);
   }
 };
+
+// @route GET /api/accounting/audit?type&action&userId&startDate&endDate&search&page&limit
+exports.getAuditTrail = sendReport((req) => auditTrailService.getEvents(req.tenantId, req.query));
 
 // @route GET /api/accounting/closing?month=2026-11
 exports.getMonthClosing = sendReport((req) => monthClosingService.getClosing(req.tenantId, req.query));

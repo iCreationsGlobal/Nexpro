@@ -8,6 +8,7 @@ const { Setting, User } = require('../models');
 const bookkeepingService = require('./bookkeepingService');
 const bookkeepingCheckService = require('./bookkeepingCheckService');
 const ledgerReportService = require('./ledgerReportService');
+const auditTrail = require('./auditTrailService');
 const { NOT_MATCHED } = require('./bankingService');
 const { CLOSING_SETTING_KEY, getClosedThrough, firstOpenDay } = require('../utils/closedBooks');
 
@@ -172,6 +173,14 @@ const setClosedThrough = async (tenantId, next, { userId }) => {
     const { closedThrough, ...event } = next(setting.value?.closedThrough || null);
     const history = [...(setting.value?.history || []), { ...event, at: new Date().toISOString(), userId, name: user?.name || null }];
     await setting.update({ value: { closedThrough, history: history.slice(-HISTORY_LIMIT) } }, { transaction });
+    auditTrail.record({
+      tenantId,
+      action: event.action,
+      entityType: 'month',
+      label: event.month ? monthName(event.month) : 'All months',
+      note: event.reason || null,
+      transaction,
+    });
   });
 };
 

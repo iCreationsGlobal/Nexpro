@@ -23,6 +23,7 @@ const {
   getOpeningBalances,
   saveOpeningBalances,
   previewPastCorrections,
+  getAuditTrail,
   getMonthClosing,
   closeMonth,
   reopenMonth,
@@ -83,6 +84,9 @@ router
   .route('/opening-balances')
   .get(authorize('admin', 'manager'), getOpeningBalances)
   .put(authorize('admin', 'manager'), saveOpeningBalances);
+
+// Managers are on it too, so only admins see it.
+router.get('/audit', authorize('admin'), getAuditTrail);
 
 router
   .route('/closing')
