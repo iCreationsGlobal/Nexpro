@@ -1,4 +1,5 @@
 const { Op } = require('sequelize');
+const dayjs = require('dayjs');
 const {
   JournalEntry,
   JournalEntryLine,
@@ -7,6 +8,7 @@ const {
   User
 } = require('../models');
 const { applyTenantFilter } = require('../utils/tenantUtils');
+const { getClosedThrough, isClosed, postingDate, closedError } = require('../utils/closedBooks');
 
 const sumLines = (lines = []) =>
   lines.reduce(
@@ -162,6 +164,11 @@ const reverseAndDestroyJournalEntries = async ({ tenantId, sources = [], transac
     transaction,
   });
 
+  const closedThrough = journals.length ? await getClosedThrough(tenantId, transaction) : null;
+  if (journals.some((journal) => journal.status === 'posted' && isClosed(journal.entryDate, closedThrough))) {
+    throw closedError(closedThrough, 'This is part of a closed month, so it cannot be deleted. Cancel it instead, or reopen the month in Accounting, Month End');
+  }
+
   for (const journal of journals) {
     if (String(journal.status || '').toLowerCase() === 'posted') {
       await reverseAccountBalancesForJournal(tenantId, journal, transaction);
@@ -176,6 +183,10 @@ const reverseAndDestroyJournalEntries = async ({ tenantId, sources = [], transac
   return journals.length;
 };
 
+/**
+ * @param {boolean} [params.moveIfClosed] - For entries the app posts by itself: when the date is in a
+ *   closed month, post on the first open day instead of refusing.
+ */
 const createJournalEntry = async ({
   tenantId,
   reference,
@@ -188,6 +199,7 @@ const createJournalEntry = async ({
   metadata = {},
   userId = null,
   approvedBy = null,
+  moveIfClosed = false,
   transaction: callerTransaction = null
 }) => {
   if (!tenantId) {
@@ -221,16 +233,21 @@ const createJournalEntry = async ({
       }
     }
 
+    const wantedDate = entryDate || new Date();
+    const closedThrough = await getClosedThrough(tenantId, transaction);
+    const late = isClosed(wantedDate, closedThrough);
+    if (late && !moveIfClosed) throw closedError(closedThrough);
+
     const journal = await JournalEntry.create(
       {
         tenantId,
         reference,
         description,
-        entryDate: entryDate || new Date(),
+        entryDate: late ? postingDate(wantedDate, closedThrough) : wantedDate,
         status,
         source,
         sourceId,
-        metadata: metadata || {},
+        metadata: { ...(metadata || {}), ...(late ? { documentDate: dayjs(wantedDate).format('YYYY-MM-DD') } : {}) },
         createdBy: userId,
         approvedBy: approvedBy || null
       },
@@ -317,6 +334,10 @@ const postJournalEntry = async (tenantId, journalEntryId, approvedBy = null) => 
 
   const transaction = await JournalEntry.sequelize.transaction();
   try {
+    const closedThrough = await getClosedThrough(tenantId, transaction);
+    if (isClosed(entry.entryDate, closedThrough)) {
+      throw closedError(closedThrough, 'Delete this draft and enter it again with a later date, or reopen the month in Accounting, Month End');
+    }
     await entry.update({ status: 'posted', approvedBy: approvedBy || entry.approvedBy }, { transaction });
     await updateAccountBalances(tenantId, journalEntryId, transaction);
     await transaction.commit();

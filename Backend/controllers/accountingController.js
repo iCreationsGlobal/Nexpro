@@ -10,6 +10,8 @@ const accountingService = require('../services/accountingService');
 const recurringJournalService = require('../services/recurringJournalService');
 const bookkeepingCheckService = require('../services/bookkeepingCheckService');
 const ledgerReportService = require('../services/ledgerReportService');
+const monthClosingService = require('../services/monthClosingService');
+const { getClosedThrough } = require('../utils/closedBooks');
 const { applyTenantFilter, sanitizePayload } = require('../utils/tenantUtils');
 const { getPagination } = require('../utils/paginationUtils');
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'income', 'expense', 'cogs', 'other'];
@@ -107,6 +109,21 @@ exports.updateAccount = async (req, res, next) => {
       });
       if (!parent) {
         return res.status(400).json({ success: false, message: 'Parent account not found' });
+      }
+    }
+
+    // A different type would move past figures between reports, closed months included.
+    if (payload.type && payload.type !== account.type) {
+      const closedThrough = await getClosedThrough(req.tenantId);
+      const usedInClosed = closedThrough && await JournalEntryLine.count({
+        where: applyTenantFilter(req.tenantId, { accountId: account.id }),
+        include: [{ model: JournalEntry, as: 'journalEntry', required: true, attributes: [], where: { status: 'posted', entryDate: { [Op.lte]: closedThrough } } }]
+      });
+      if (usedInClosed) {
+        return res.status(400).json({
+          success: false,
+          message: 'This account is used in a closed month, so its type cannot be changed. Reopen the month first, or add a new account.'
+        });
       }
     }
 
@@ -524,6 +541,15 @@ const sendReport = (load) => async (req, res, next) => {
     next(error);
   }
 };
+
+// @route GET /api/accounting/closing?month=2026-11
+exports.getMonthClosing = sendReport((req) => monthClosingService.getClosing(req.tenantId, req.query));
+
+// @route POST /api/accounting/closing { month }
+exports.closeMonth = sendReport((req) => monthClosingService.closeMonth(req.tenantId, req.body || {}, { userId: req.user?.id || null }));
+
+// @route POST /api/accounting/closing/reopen { month: 'YYYY-MM' | null, reason }
+exports.reopenMonth = sendReport((req) => monthClosingService.reopenMonth(req.tenantId, req.body || {}, { userId: req.user?.id || null }));
 
 // @route GET /api/accounting/reports/:report?startDate&endDate&compare
 exports.getLedgerReport = sendReport((req) => ledgerReportService.getReport(req.tenantId, req.params.report, req.query));

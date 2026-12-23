@@ -23,6 +23,9 @@ const {
   getOpeningBalances,
   saveOpeningBalances,
   previewPastCorrections,
+  getMonthClosing,
+  closeMonth,
+  reopenMonth,
   getLedgerReport,
   getLedgerTransactions
 } = require('../controllers/accountingController');
@@ -80,6 +83,12 @@ router
   .route('/opening-balances')
   .get(authorize('admin', 'manager'), getOpeningBalances)
   .put(authorize('admin', 'manager'), saveOpeningBalances);
+
+router
+  .route('/closing')
+  .get(authorize('admin', 'manager'), getMonthClosing)
+  .post(authorize('admin', 'manager'), closeMonth);
+router.post('/closing/reopen', authorize('admin'), reopenMonth);
 
 router.get('/reports/transactions', authorize('admin', 'manager'), getLedgerTransactions);
 router.get('/reports/:report', authorize('admin', 'manager'), getLedgerReport);

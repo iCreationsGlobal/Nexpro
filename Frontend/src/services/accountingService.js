@@ -65,7 +65,14 @@ const saveOpeningBalances = async (payload) => api.put('/accounting/opening-bala
 const getLedgerReport = async (report, params) => api.get(`/accounting/reports/${report}?${new URLSearchParams(params)}`);
 const getLedgerTransactions = async (params) => api.get(`/accounting/reports/transactions?${new URLSearchParams(params)}`);
 
+const getMonthClosing = async (month) => api.get(month ? `/accounting/closing?month=${month}` : '/accounting/closing');
+const closeMonth = async (month) => api.post('/accounting/closing', { month }, { timeout: 180000 });
+const reopenMonth = async (payload) => api.post('/accounting/closing/reopen', payload);
+
 export default {
+  getMonthClosing,
+  closeMonth,
+  reopenMonth,
   getLedgerReport,
   getLedgerTransactions,
   getBooksCheck,

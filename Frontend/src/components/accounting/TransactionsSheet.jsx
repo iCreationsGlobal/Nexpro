@@ -56,6 +56,11 @@ const EntryDetails = ({ row }) => {
           );
         })}
       </ul>
+      {entry.metadata?.documentDate && (
+        <p className="text-muted-foreground">
+          Dated {dayjs(entry.metadata.documentDate).format('D MMM YYYY')}. That month was already closed, so it counts here.
+        </p>
+      )}
       {link && hasFeature(link.feature) && (
         <Button variant="outline" size="sm" onClick={() => navigate(link.to)}>{link.label}</Button>
       )}

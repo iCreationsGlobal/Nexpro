@@ -144,7 +144,10 @@ const runSchedule = async (tenantId, schedule, runDate, userId = null) => {
   const existingRun = await RecurringJournalRun.findOne({
     where: applyTenantFilter(tenantId, { recurringJournalId: schedule.id, runDate })
   });
-  if (existingRun) {
+  // One that failed is tried again; its log is replaced by the new result.
+  if (existingRun?.status === 'failed') {
+    await existingRun.destroy();
+  } else if (existingRun) {
     return { skipped: true, reason: 'already_run', scheduleId: schedule.id };
   }
 
@@ -155,6 +158,7 @@ const runSchedule = async (tenantId, schedule, runDate, userId = null) => {
       description: schedule.description || schedule.name,
       entryDate: runDate,
       status: schedule.autoPost ? 'posted' : 'draft',
+      moveIfClosed: true,
       source: 'recurring_journal',
       sourceId: schedule.id,
       metadata: {
@@ -225,7 +229,8 @@ const runDueSchedules = async ({ tenantId = null, userId = null, runDate = null 
     while (!dayjs(currentRunDate).isAfter(dayjs(targetDate), 'day')) {
       const result = await runSchedule(schedule.tenantId, schedule, currentRunDate, userId);
       results.push(result);
-      if (!result.success && !result.skipped) break;
+      // Stop when the schedule did not move on, or this would never end.
+      if (!result.success) break;
       currentRunDate = schedule.nextRunDate;
       if (schedule.status === 'completed') break;
     }

@@ -33,6 +33,7 @@ import FinancialReports from '../components/accounting/FinancialReports';
 import BillsPanel from '../components/accounting/BillsPanel';
 import BankingPanel from '../components/accounting/BankingPanel';
 import BooksCheckPanel from '../components/accounting/BooksCheckPanel';
+import MonthEndPanel from '../components/accounting/MonthEndPanel';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -170,7 +171,7 @@ const accountCategoriesByType = {
 /** Journal entries in one list response (`{ data, count }`). */
 const journalRowsFromResponse = (response) => (Array.isArray(response?.data) ? response.data : []);
 
-const TABS = ['reports', 'bills', 'banking', 'accounts', 'journal', 'recurring', 'check'];
+const TABS = ['reports', 'bills', 'banking', 'accounts', 'journal', 'recurring', 'check', 'month-end'];
 
 const Accounting = () => {
   const { formatAmount } = useCurrency();
@@ -906,6 +907,7 @@ const Accounting = () => {
           <TabsTrigger value="journal">Journal</TabsTrigger>
           <TabsTrigger value="recurring">Recurring & Prepaid</TabsTrigger>
           <TabsTrigger value="check">Books Check</TabsTrigger>
+          <TabsTrigger value="month-end">Month End</TabsTrigger>
         </TabsList>
         <TabsContent value="reports">
           <FinancialReports />
@@ -918,6 +920,9 @@ const Accounting = () => {
         </TabsContent>
         <TabsContent value="check">
           <BooksCheckPanel />
+        </TabsContent>
+        <TabsContent value="month-end">
+          <MonthEndPanel onOpenTab={showTab} />
         </TabsContent>
         <TabsContent value="accounts">
           <DashboardTable

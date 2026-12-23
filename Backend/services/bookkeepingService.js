@@ -37,6 +37,7 @@ const {
 } = require('../models');
 const accountingService = require('./accountingService');
 const { getAccountCodes } = require('../config/accountingAccountCodes');
+const { getClosedThrough, postingDate } = require('../utils/closedBooks');
 
 const SETTING_KEY = 'bookkeeping';
 const MONEY_SETTING_KEY = 'moneyAccounts';
@@ -277,7 +278,8 @@ const withTenantLock = (tenantId, task) =>
     })
   );
 
-const postPlans = async (tenantId, plans, { userId = null, transaction }) => {
+/** With `moveIfClosed`, plans dated in a closed month go on the first open day; otherwise they are refused. */
+const postPlans = async (tenantId, plans, { userId = null, moveIfClosed = false, transaction }) => {
   const posted = [];
   for (const plan of plans) {
     // eslint-disable-next-line no-await-in-loop
@@ -285,6 +287,7 @@ const postPlans = async (tenantId, plans, { userId = null, transaction }) => {
       tenantId,
       status: 'posted',
       userId,
+      moveIfClosed,
       ...plan,
       reference: plan.reference ? String(plan.reference).slice(0, 100) : null,
       transaction,
@@ -303,7 +306,7 @@ const runSync = async (tenantId, buildPlans, { dryRun = false, userId = null } =
   if (dryRun) return { plans: await buildPlans(null, context), posted: [] };
   return withTenantLock(tenantId, async (transaction) => {
     const plans = await buildPlans(transaction, context);
-    return { plans, posted: await postPlans(tenantId, plans, { userId, transaction }) };
+    return { plans, posted: await postPlans(tenantId, plans, { userId, moveIfClosed: true, transaction }) };
   });
 };
 
@@ -774,7 +777,7 @@ const syncStock = async (tenantId, { userId = null } = {}) => {
           entryDate: group.day,
           metadata: { movementType: group.type, movementCount: group.ids.length },
           lines,
-        }], { userId, transaction });
+        }], { userId, moveIfClosed: true, transaction });
         posted.push(journal);
         state = journal.id;
       }
@@ -793,15 +796,20 @@ const syncStock = async (tenantId, { userId = null } = {}) => {
 /**
  * Plans to make what is posted for one document match `wanted` on `entryDate`. A correction takes the
  * old entry out on its own date and posts the new one on the right date, so each period stays right.
+ * In a closed month neither date is open, so both land on the first open day.
  */
-const planReplacement = (journals, wanted, { target, description, entryDate, metadata }) => {
+const planReplacement = (journals, wanted, { target, description, entryDate, metadata, closedThrough }) => {
   const posted = netByAccount(journals);
   const lines = linesFromNet([...wanted], description);
   const last = journals.filter((j) => j.metadata?.kind !== 'reversal').sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
   const isPosted = [...posted.values()].some((value) => !isZero(value));
   const ids = new Set([...posted.keys(), ...wanted.keys()]);
   const same = [...ids].every((id) => isZero((posted.get(id) || 0) - (wanted.get(id) || 0)));
-  if (same && (!isPosted || last?.entryDate === entryDate)) return [];
+  const isSameDate = !!last && (
+    (last.metadata?.documentDate || last.entryDate) === entryDate
+    || postingDate(last.entryDate, closedThrough) === postingDate(entryDate, closedThrough)
+  );
+  if (same && (!isPosted || isSameDate)) return [];
   return [
     ...(isPosted ? reversalPlan(journals, { ...target, description: `Reversal of ${description}`, metadata }).map((plan) => ({ ...plan, entryDate: last?.entryDate || entryDate })) : []),
     ...(lines.length >= 2 ? [{ ...target, description, entryDate, metadata, lines }] : []),
@@ -825,6 +833,7 @@ const syncBill = (tenantId, billId, options = {}) =>
     ], transaction);
     const metadata = { billId, vendorId: bill.vendorId };
     const supplier = vendor?.name || 'supplier';
+    const closedThrough = await getClosedThrough(tenantId, transaction);
 
     const wanted = new Map();
     const add = (id, value) => wanted.set(id, round2((wanted.get(id) || 0) + value));
@@ -848,6 +857,7 @@ const syncBill = (tenantId, billId, options = {}) =>
       description: `Bill ${bill.billNumber} from ${supplier}`,
       entryDate: dateKey(bill.billDate),
       metadata,
+      closedThrough,
     });
     payments.forEach((payment) => {
       const amount = payment.status === 'completed' ? round2(payment.amount) : 0;
@@ -861,6 +871,7 @@ const syncBill = (tenantId, billId, options = {}) =>
           description: `Payment to ${supplier} for ${bill.billNumber}`,
           entryDate: dateKey(payment.paymentDate),
           metadata,
+          closedThrough,
         }
       ));
     });

@@ -847,6 +847,7 @@ const undoReconciliation = (tenantId, id) =>
   });
 
 module.exports = {
+  NOT_MATCHED,
   KINDS,
   METHODS,
   getAccounts,
