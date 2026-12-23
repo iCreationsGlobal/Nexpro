@@ -8,7 +8,12 @@ const ENV_DEFAULTS = {
   expense: process.env.ACCOUNTING_EXPENSE_ACCOUNT_CODE || '5200',
   cogs: process.env.ACCOUNTING_COGS_ACCOUNT_CODE || '5100',
   inventory: process.env.ACCOUNTING_INVENTORY_ACCOUNT_CODE || '1300',
-  vatPayable: process.env.ACCOUNTING_VAT_PAYABLE_ACCOUNT_CODE || '2141'
+  vatPayable: process.env.ACCOUNTING_VAT_PAYABLE_ACCOUNT_CODE || '2141',
+  accountsPayable: process.env.ACCOUNTING_AP_ACCOUNT_CODE || '2100',
+  stockClearing: process.env.ACCOUNTING_STOCK_CLEARING_ACCOUNT_CODE || '2105',
+  openingEquity: process.env.ACCOUNTING_OPENING_EQUITY_ACCOUNT_CODE || '3900',
+  salesReturns: process.env.ACCOUNTING_SALES_RETURNS_ACCOUNT_CODE || '4190',
+  stockAdjustments: process.env.ACCOUNTING_STOCK_ADJUSTMENTS_ACCOUNT_CODE || '5150'
 };
 
 /**

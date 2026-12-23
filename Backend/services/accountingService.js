@@ -89,11 +89,10 @@ const updateAccountBalances = async (tenantId, journalEntryId, transaction) => {
       transaction
     );
 
-    balance.debit = parseFloat(balance.debit) + parseFloat(line.debit || 0);
-    balance.credit = parseFloat(balance.credit) + parseFloat(line.credit || 0);
-    balance.balance = parseFloat(balance.debit) - parseFloat(balance.credit);
-
-    await balance.save({ transaction });
+    // Added in the database, so two entries posted at the same moment can't overwrite each other.
+    const debit = parseFloat(line.debit || 0);
+    const credit = parseFloat(line.credit || 0);
+    await balance.increment({ debit, credit, balance: debit - credit }, { transaction });
   }
 };
 
@@ -188,13 +187,15 @@ const createJournalEntry = async ({
   sourceId = null,
   metadata = {},
   userId = null,
-  approvedBy = null
+  approvedBy = null,
+  transaction: callerTransaction = null
 }) => {
   if (!tenantId) {
     throw new Error('Tenant context is required to create a journal entry');
   }
 
-  const transaction = await JournalEntry.sequelize.transaction();
+  // With a caller's transaction, the caller commits or rolls back.
+  const transaction = callerTransaction || (await JournalEntry.sequelize.transaction());
 
   try {
     if (!Array.isArray(lines) || lines.length < 2) {
@@ -209,7 +210,8 @@ const createJournalEntry = async ({
     // Ensure every account belongs to current tenant
     const accountIds = [...new Set(lines.map((line) => line.accountId))];
     const accounts = await Account.findAll({
-      where: applyTenantFilter(tenantId, { id: accountIds })
+      where: applyTenantFilter(tenantId, { id: accountIds }),
+      transaction
     });
     const validAccountIds = new Set(accounts.map((account) => account.id));
 
@@ -251,6 +253,7 @@ const createJournalEntry = async ({
       await updateAccountBalances(tenantId, journal.id, transaction);
     }
 
+    if (callerTransaction) return journal;
     await transaction.commit();
 
     return JournalEntry.findOne({
@@ -276,7 +279,7 @@ const createJournalEntry = async ({
       ]
     });
   } catch (error) {
-    await transaction.rollback();
+    if (!callerTransaction) await transaction.rollback();
     throw error;
   }
 };

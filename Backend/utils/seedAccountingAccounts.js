@@ -52,7 +52,12 @@ const DEFAULT_ACCOUNTS = [
   { code: '2130', name: 'Payroll Payable', type: 'liability', category: 'Current Liabilities' },
   { code: '2140', name: 'Tax Payable', type: 'liability', category: 'Current Liabilities' },
   { code: ENV_DEFAULTS.vatPayable, name: 'VAT Payable', type: 'liability', category: 'Current Liabilities' },
-  { code: '5210', name: 'Salaries and Wages', type: 'expense', category: 'Operating Expense' }
+  { code: '5210', name: 'Salaries and Wages', type: 'expense', category: 'Operating Expense' },
+  { code: ENV_DEFAULTS.accountsPayable, name: 'Accounts Payable', type: 'liability', category: 'Current Liabilities' },
+  { code: ENV_DEFAULTS.stockClearing, name: 'Stock Received, Not Yet Billed', type: 'liability', category: 'Current Liabilities' },
+  { code: ENV_DEFAULTS.openingEquity, name: 'Opening Balance Equity', type: 'equity', category: 'Equity' },
+  { code: ENV_DEFAULTS.salesReturns, name: 'Sales Returns', type: 'income', category: 'Operating Income' },
+  { code: ENV_DEFAULTS.stockAdjustments, name: 'Stock Losses and Adjustments', type: 'cogs', category: 'Cost of Sales' }
 ];
 
 /**

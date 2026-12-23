@@ -86,7 +86,7 @@ describe('accountingService account balances', () => {
         debit: 0,
         credit: 0,
         balance: 0,
-        save: jest.fn().mockResolvedValue(undefined)
+        increment: jest.fn().mockResolvedValue(undefined)
       };
       AccountBalance.findOrCreate.mockResolvedValue([balance, true]);
       JournalEntryLine.findAll.mockResolvedValue([
@@ -109,10 +109,7 @@ describe('accountingService account balances', () => {
           })
         })
       );
-      expect(balance.debit).toBe(50);
-      expect(balance.credit).toBe(0);
-      expect(balance.balance).toBe(50);
-      expect(balance.save).toHaveBeenCalledWith({ transaction });
+      expect(balance.increment).toHaveBeenCalledWith({ debit: 50, credit: 0, balance: 50 }, { transaction });
     });
   });
 });

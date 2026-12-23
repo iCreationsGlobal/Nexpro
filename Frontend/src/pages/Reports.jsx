@@ -2233,18 +2233,27 @@ function ReportsInner() {
                     <p className="font-medium mb-2">Assets</p>
                     <ShadcnTable>
                       <TableBody>
-                        <TableRow>
-                          <TableCell>Debtors (trade receivables)</TableCell>
-                          <TableCell className="text-right">{formatComplianceCurrency(complianceData.assets?.debtors ?? complianceData.assets?.receivables ?? 0)}</TableCell>
-                        </TableRow>
-                        <TableRow>
-                          <TableCell>Product inventory</TableCell>
-                          <TableCell className="text-right">{formatComplianceCurrency(complianceData.assets?.productInventory ?? 0)}</TableCell>
-                        </TableRow>
-                        <TableRow>
-                          <TableCell>Materials</TableCell>
-                          <TableCell className="text-right">{formatComplianceCurrency(complianceData.assets?.materials ?? 0)}</TableCell>
-                        </TableRow>
+                        {complianceData.assets?.accounts ? complianceData.assets.accounts.map((row) => (
+                          <TableRow key={row.code}>
+                            <TableCell>{row.name}</TableCell>
+                            <TableCell className="text-right">{formatComplianceCurrency(row.amount)}</TableCell>
+                          </TableRow>
+                        )) : (
+                          <>
+                            <TableRow>
+                              <TableCell>Debtors (trade receivables)</TableCell>
+                              <TableCell className="text-right">{formatComplianceCurrency(complianceData.assets?.debtors ?? complianceData.assets?.receivables ?? 0)}</TableCell>
+                            </TableRow>
+                            <TableRow>
+                              <TableCell>Product inventory</TableCell>
+                              <TableCell className="text-right">{formatComplianceCurrency(complianceData.assets?.productInventory ?? 0)}</TableCell>
+                            </TableRow>
+                            <TableRow>
+                              <TableCell>Materials</TableCell>
+                              <TableCell className="text-right">{formatComplianceCurrency(complianceData.assets?.materials ?? 0)}</TableCell>
+                            </TableRow>
+                          </>
+                        )}
                         <TableRow className="font-medium">
                           <TableCell>Total assets</TableCell>
                           <TableCell className="text-right">{formatComplianceCurrency(complianceData.totalAssets ?? 0)}</TableCell>
@@ -2254,11 +2263,20 @@ function ReportsInner() {
                   </div>
                   <div>
                     <p className="font-medium mb-2">Liabilities</p>
+                    {(complianceData.liabilities?.accounts || []).map((row) => (
+                      <p key={row.code} className="text-sm">{row.name}: {formatComplianceCurrency(row.amount)}</p>
+                    ))}
                     <p className="text-sm">Total liabilities: {formatComplianceCurrency(complianceData.liabilities?.total ?? 0)}</p>
                   </div>
                   <div>
                     <p className="font-medium mb-2">Equity</p>
-                    <p className="text-sm">Retained earnings: {formatComplianceCurrency(complianceData.equity?.retainedEarnings ?? 0)}</p>
+                    {(complianceData.equity?.accounts || []).map((row) => (
+                      <p key={row.code} className="text-sm">{row.name}: {formatComplianceCurrency(row.amount)}</p>
+                    ))}
+                    <p className="text-sm">{complianceData.equity?.accounts ? 'Profit to date' : 'Retained earnings'}: {formatComplianceCurrency(complianceData.equity?.retainedEarnings ?? 0)}</p>
+                    {complianceData.equity?.accounts && (
+                      <p className="text-sm font-medium">Total liabilities and equity: {formatComplianceCurrency(complianceData.totalLiabilitiesAndEquity ?? 0)}</p>
+                    )}
                   </div>
                 </div>
               </>

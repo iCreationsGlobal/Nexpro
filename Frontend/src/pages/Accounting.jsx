@@ -28,6 +28,7 @@ import DashboardTable from '../components/DashboardTable';
 import MobileFormDialog from '../components/MobileFormDialog';
 import DashboardStatsCard from '../components/DashboardStatsCard';
 import WelcomeSection from '../components/WelcomeSection';
+import BooksCheckPanel from '../components/accounting/BooksCheckPanel';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -933,7 +934,11 @@ const Accounting = () => {
           <TabsTrigger value="journal">Journal</TabsTrigger>
           <TabsTrigger value="trial">Trial Balance</TabsTrigger>
           <TabsTrigger value="recurring">Recurring & Prepaid</TabsTrigger>
+          <TabsTrigger value="check">Books Check</TabsTrigger>
         </TabsList>
+        <TabsContent value="check">
+          <BooksCheckPanel />
+        </TabsContent>
         <TabsContent value="accounts">
           <DashboardTable
             data={accounts}

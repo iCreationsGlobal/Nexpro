@@ -8,6 +8,7 @@ const {
 } = require('../models');
 const accountingService = require('../services/accountingService');
 const recurringJournalService = require('../services/recurringJournalService');
+const bookkeepingCheckService = require('../services/bookkeepingCheckService');
 const { applyTenantFilter, sanitizePayload } = require('../utils/tenantUtils');
 const { getPagination } = require('../utils/paginationUtils');
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'income', 'expense', 'cogs', 'other'];
@@ -468,3 +469,48 @@ exports.getRecurringJournalRuns = async (req, res, next) => {
   }
 };
 
+/** Whether the books are complete and agree with the rest of the app. */
+exports.getBooksCheck = async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, data: await bookkeepingCheckService.getBooksCheck(req.tenantId) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Post everything missing from the books now. */
+exports.postMissingEntries = async (req, res, next) => {
+  try {
+    const data = await bookkeepingCheckService.postMissing(req.tenantId, { userId: req.user?.id || null });
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getOpeningBalances = async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, data: await bookkeepingCheckService.getOpeningBalances(req.tenantId) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.saveOpeningBalances = async (req, res, next) => {
+  try {
+    const data = await bookkeepingCheckService.saveOpeningBalances(req.tenantId, req.body || {}, { userId: req.user?.id || null });
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    if (error.statusCode === 400) return res.status(400).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+/** What correcting older entries would change. Read only. */
+exports.previewPastCorrections = async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, data: await bookkeepingCheckService.previewPastCorrections(req.tenantId) });
+  } catch (error) {
+    next(error);
+  }
+};

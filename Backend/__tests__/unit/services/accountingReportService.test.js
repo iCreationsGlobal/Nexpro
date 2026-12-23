@@ -20,6 +20,7 @@ jest.mock('../../../config/accountingAccountCodes', () => ({
   getAccountCodes: jest.fn()
 }));
 
+const { Op } = require('sequelize');
 const { Account, JournalEntryLine } = require('../../../models');
 const { getAccountCodes } = require('../../../config/accountingAccountCodes');
 const accountingReportService = require('../../../services/accountingReportService');
@@ -34,8 +35,7 @@ describe('accountingReportService', () => {
   });
 
   it('separates COGS, operating expenses, gross profit, and net profit', async () => {
-    const { AccountBalance } = require('../../../models');
-    AccountBalance.findAll.mockResolvedValue([
+    JournalEntryLine.findAll.mockResolvedValue([
       { debit: 0, credit: 1000, account: { type: 'revenue', category: 'Sales' } },
       { debit: 400, credit: 0, account: { type: 'cogs', category: 'Inventory COGS' } },
       { debit: 150, credit: 0, account: { type: 'expense', category: 'Rent' } }
@@ -58,6 +58,32 @@ describe('accountingReportService', () => {
       netProfitMargin: 45,
       profitMargin: 45
     });
+  });
+
+  it('uses exact dates, not whole months', async () => {
+    JournalEntryLine.findAll.mockResolvedValue([]);
+    await accountingReportService.getProfitLossFromAccounting('tenant-1', '2026-12-10', '2026-12-20');
+    const [{ include }] = JournalEntryLine.findAll.mock.calls[0];
+    expect(include[0].where).toMatchObject({
+      status: 'posted',
+      entryDate: { [Op.gte]: '2026-12-10', [Op.lte]: '2026-12-20' }
+    });
+  });
+
+  it('balances the balance sheet by including profit to date', async () => {
+    getAccountCodes.mockResolvedValue({ accountsReceivable: '1100', inventory: '1300' });
+    JournalEntryLine.findAll.mockResolvedValue([
+      { debit: 900, credit: 100, account: { type: 'asset', code: '1000', name: 'Cash' } },
+      { debit: 200, credit: 0, account: { type: 'asset', code: '1100', name: 'Accounts Receivable' } },
+      { debit: 0, credit: 150, account: { type: 'liability', code: '2141', name: 'VAT Payable' } },
+      { debit: 0, credit: 300, account: { type: 'equity', code: '3900', name: 'Opening Balance Equity' } },
+      { debit: 0, credit: 1000, account: { type: 'income', code: '4110', name: 'Sales' } },
+      { debit: 450, credit: 0, account: { type: 'expense', code: '5300', name: 'Rent' } }
+    ]);
+    const result = await accountingReportService.getFinancialPositionFromAccounting('tenant-1', '2026-12-31');
+    expect(result.assets).toMatchObject({ receivables: 200, total: 1000 });
+    expect(result.equity).toMatchObject({ retainedEarnings: 550, total: 850 });
+    expect(result.totalAssets).toBe(result.totalLiabilitiesAndEquity);
   });
 
   it('derives cash flow from cash account journal debits and credits', async () => {

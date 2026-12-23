@@ -506,6 +506,11 @@ if (!IS_VERCEL_SERVERLESS) {
       console.error('[Server] Failed to start recurring journal scheduler service:', error);
     }
     try {
+      require('./services/bookkeepingSchedulerService').start();
+    } catch (error) {
+      console.error('[Server] Failed to start bookkeeping scheduler service:', error);
+    }
+    try {
       require('./services/marketplacePayoutSchedulerService').start();
       if (config.nodeEnv === 'development') {
         console.log('[Server] ✅ Marketplace payout scheduler service started');

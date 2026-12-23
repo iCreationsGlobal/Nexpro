@@ -56,7 +56,18 @@ const getRecurringJournalRuns = async (params = {}) => {
   return api.get(queryString ? `/accounting/recurring-journals-runs?${queryString}` : '/accounting/recurring-journals-runs');
 };
 
+const getBooksCheck = async () => api.get('/accounting/books-check');
+const postMissingEntries = async () => api.post('/accounting/books-check/post-missing');
+const previewPastCorrections = async () => api.get('/accounting/books-check/past-corrections', { timeout: 180000 });
+const getOpeningBalances = async () => api.get('/accounting/opening-balances');
+const saveOpeningBalances = async (payload) => api.put('/accounting/opening-balances', payload);
+
 export default {
+  getBooksCheck,
+  postMissingEntries,
+  previewPastCorrections,
+  getOpeningBalances,
+  saveOpeningBalances,
   getAccounts,
   createAccount,
   updateAccount,

@@ -17,7 +17,12 @@ const {
   deleteRecurringJournal,
   runRecurringJournalNow,
   runDueRecurringJournals,
-  getRecurringJournalRuns
+  getRecurringJournalRuns,
+  getBooksCheck,
+  postMissingEntries,
+  getOpeningBalances,
+  saveOpeningBalances,
+  previewPastCorrections
 } = require('../controllers/accountingController');
 const { protect, authorize } = require('../middleware/auth');
 const { tenantContext } = require('../middleware/tenant');
@@ -65,6 +70,14 @@ router
 router.post('/recurring-journals/:id/run-now', authorize('admin', 'manager'), runRecurringJournalNow);
 router.post('/recurring-journals/run-due', authorize('admin', 'manager'), runDueRecurringJournals);
 router.get('/recurring-journals-runs', getRecurringJournalRuns);
+
+router.get('/books-check', authorize('admin', 'manager'), getBooksCheck);
+router.post('/books-check/post-missing', authorize('admin', 'manager'), postMissingEntries);
+router.get('/books-check/past-corrections', authorize('admin', 'manager'), previewPastCorrections);
+router
+  .route('/opening-balances')
+  .get(authorize('admin', 'manager'), getOpeningBalances)
+  .put(authorize('admin', 'manager'), saveOpeningBalances);
 
 module.exports = router;
 
