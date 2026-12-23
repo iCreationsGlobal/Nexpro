@@ -533,6 +533,9 @@ const migrate = async () => {
     // ABS POS (offline Windows POS): licences per computer, their codes and payments
     await require('./create-pos-licences')({ closeConnection: false });
 
+    // Supplier bills: what suppliers charged and what has been paid
+    await require('./create-supplier-bills')({ closeConnection: false });
+
     console.log('\n✅ Database migration completed successfully!');
     console.log('📊 Incremental schema updates applied.');
     console.log('👤 User model has been enhanced with new fields.');

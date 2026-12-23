@@ -115,6 +115,9 @@ const MarketplaceDispute = require('./MarketplaceDispute');
 const Dealer = require('./Dealer');
 const DealerLedgerEntry = require('./DealerLedgerEntry');
 const DealerPriceTier = require('./DealerPriceTier');
+const SupplierBill = require('./SupplierBill');
+const SupplierBillLine = require('./SupplierBillLine');
+const SupplierPayment = require('./SupplierPayment');
 const DealerProductPrice = require('./DealerProductPrice');
 const SalesAgent = require('./SalesAgent');
 const SalesAgentCode = require('./SalesAgentCode');
@@ -299,6 +302,14 @@ Payment.belongsTo(Vendor, { foreignKey: 'vendorId', as: 'vendor' });
 Job.hasMany(Payment, { foreignKey: 'jobId', as: 'payments' });
 Payment.belongsTo(Job, { foreignKey: 'jobId', as: 'job' });
 
+Vendor.hasMany(SupplierBill, { foreignKey: 'vendorId', as: 'bills' });
+SupplierBill.belongsTo(Vendor, { foreignKey: 'vendorId', as: 'vendor' });
+SupplierBill.hasMany(SupplierBillLine, { foreignKey: 'billId', as: 'lines' });
+SupplierBillLine.belongsTo(SupplierBill, { foreignKey: 'billId', as: 'bill' });
+SupplierBill.hasMany(SupplierPayment, { foreignKey: 'billId', as: 'payments' });
+SupplierPayment.belongsTo(SupplierBill, { foreignKey: 'billId', as: 'bill' });
+SupplierBill.belongsTo(User, { foreignKey: 'createdBy', as: 'creator' });
+SupplierPayment.belongsTo(User, { foreignKey: 'createdBy', as: 'creator' });
 Vendor.hasMany(Expense, { foreignKey: 'vendorId', as: 'expenses' });
 Expense.belongsTo(Vendor, { foreignKey: 'vendorId', as: 'vendor' });
 
@@ -1192,6 +1203,9 @@ module.exports = {
   Dealer,
   DealerLedgerEntry,
   DealerPriceTier,
+  SupplierBill,
+  SupplierBillLine,
+  SupplierPayment,
   DealerProductPrice,
   SalesAgent,
   SalesAgentCode,

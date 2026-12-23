@@ -16,8 +16,11 @@ const PAGE_SIZE = 50;
 const EXPORT_LIMIT = 5000;
 
 /** Where to open the record an entry came from. Entries typed in by hand have none. */
-export const recordLink = ({ source, sourceId }) => {
+export const recordLink = ({ source, sourceId, metadata }) => {
   if (!source || !sourceId) return null;
+  if (['supplier_bill', 'supplier_payment'].includes(source)) {
+    return metadata?.billId ? { label: 'Open bill', to: `/accounting?tab=bills&bill=${metadata.billId}`, feature: 'accounting' } : null;
+  }
   if (source.startsWith('invoice_')) return { label: 'Open invoice', to: `/invoices?openInvoiceId=${sourceId}`, feature: 'invoices' };
   if (['sale_revenue', 'sale_cogs'].includes(source)) return { label: 'Open sale', to: `/sales?open=${sourceId}`, feature: 'paymentsExpenses' };
   if (source === 'sale_return') return { label: 'Open returns', to: '/sales/returns', feature: 'paymentsExpenses' };
@@ -33,7 +36,7 @@ const EntryDetails = ({ row }) => {
   const { formatAmount } = useCurrency();
   const entryQuery = useQuery({ queryKey: ['journalEntry', row.entryId], queryFn: () => accountingService.getJournalEntry(row.entryId) });
   const entry = entryQuery.data?.data;
-  const link = recordLink(row);
+  const link = recordLink({ ...row, metadata: entry?.metadata });
 
   if (entryQuery.isLoading) return <p className="text-sm text-muted-foreground">Loading the entry…</p>;
   if (!entry) return <p className="text-sm text-destructive">Could not load this entry.</p>;

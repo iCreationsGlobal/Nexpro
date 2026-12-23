@@ -16,6 +16,7 @@ const TYPE_LABELS = {
   return: 'Return',
   expense: 'Expense',
   dealer_payment: 'Dealer payment',
+  bill: 'Supplier bill',
   stock: 'Stock',
 };
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -131,14 +132,20 @@ const BooksCheckPanel = () => {
             {!matches(check.receivable) &&
               `Unpaid invoices and dealer accounts come to ${formatAmount(check.receivable.actual)}, and the books say ${formatAmount(check.receivable.ledger)}. Older entries usually cause this: see the preview below.`}
           </CheckRow>
+          {check.payable && (
+            <CheckRow ok={matches(check.payable)} title={matches(check.payable) ? 'What you owe suppliers matches the books' : 'What you owe suppliers differs from the books'}>
+              {!matches(check.payable) &&
+                `Unpaid bills and expenses come to ${formatAmount(check.payable.actual)}, and the books say ${formatAmount(check.payable.ledger)}. Opening balances, journal entries typed in by hand and older expenses can cause this.`}
+            </CheckRow>
+          )}
           {check.productsWithoutCost > 0 && (
             <CheckRow title={`${plural(check.productsWithoutCost, 'product')} received without a cost price`}>
               Their stock was not valued. Add cost prices before receiving more, or profit will look too high.
             </CheckRow>
           )}
           {Math.abs(check.stockNotBilled) >= 0.01 && (
-            <CheckRow ok title={`Stock received and not yet recorded as paid: ${formatAmount(check.stockNotBilled)}`}>
-              Record the purchase as an expense in the Inventory category to clear it.
+            <CheckRow ok title={`Stock received without a supplier bill: ${formatAmount(check.stockNotBilled)}`}>
+              Enter the supplier&apos;s bill in the Bills tab and choose the delivery to clear it.
             </CheckRow>
           )}
         </CardContent>

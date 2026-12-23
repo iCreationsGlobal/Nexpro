@@ -38,6 +38,7 @@ const { getExpenseCategories } = require('../config/expenseCategories');
 const { getPagination } = require('../utils/paginationUtils');
 const activityLogger = require('../services/activityLogger');
 const { createExpenseJournal } = require('../services/expenseAccountingService');
+const { findBillOfExpense } = require('../services/supplierBillService');
 const { invalidateAfterMutation, invalidateExpenseStatsCache } = require('../middleware/cache');
 const { baseUploadDir, ensureDirExists } = require('../middleware/upload');
 const {
@@ -941,6 +942,14 @@ exports.updateExpense = async (req, res, next) => {
       throw accessErr;
     }
 
+    const bill = await findBillOfExpense(req.tenantId, expense.id);
+    if (bill) {
+      return res.status(400).json({
+        success: false,
+        message: `This expense is part of supplier bill ${bill.billNumber}. Change it from the bill, in Accounting.`
+      });
+    }
+
     const updatePayload = sanitizePayload(req.body);
     delete updatePayload.shopId;
     delete updatePayload.studioLocationId;
@@ -1108,6 +1117,14 @@ exports.archiveExpense = async (req, res, next) => {
       return res.status(404).json({
         success: false,
         message: 'Expense not found'
+      });
+    }
+
+    const bill = await findBillOfExpense(req.tenantId, expense.id);
+    if (bill) {
+      return res.status(400).json({
+        success: false,
+        message: `This expense is part of supplier bill ${bill.billNumber}. Change it from the bill, in Accounting.`
       });
     }
 

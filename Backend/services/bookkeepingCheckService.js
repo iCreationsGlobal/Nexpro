@@ -19,7 +19,7 @@ const findUnposted = async (tenantId, { settledBefore = new Date(Date.now() - 60
   const params = { tenantId, from, settledBefore, limit: LIMIT };
   const none = (sources, id) =>
     `NOT EXISTS (SELECT 1 FROM journal_entries j WHERE j."tenantId" = :tenantId AND j.source IN (${sources.map((s) => `'${s}'`).join(',')}) AND j."sourceId" = ${id})`;
-  const [sales, invoices, returns, expenses, dealerPayments, stock] = await Promise.all([
+  const [sales, invoices, returns, expenses, dealerPayments, bills, stock] = await Promise.all([
     select(
       `SELECT s.id, s."saleNumber" AS label, s.total AS amount, s."createdAt" AS date FROM sales s
        WHERE s."tenantId" = :tenantId AND s."createdAt" >= :from AND s."updatedAt" < :settledBefore AND s.total > 0
@@ -53,6 +53,7 @@ const findUnposted = async (tenantId, { settledBefore = new Date(Date.now() - 60
       `SELECT e.id, e."expenseNumber" AS label, e.amount, e."createdAt" AS date FROM expenses e
        WHERE e."tenantId" = :tenantId AND e."createdAt" >= :from AND e."updatedAt" < :settledBefore AND e.amount > 0
          AND e."approvalStatus" = 'approved' AND e."isArchived" IS NOT TRUE AND ${none(['expense_approval'], 'e.id')}
+         AND NOT EXISTS (SELECT 1 FROM supplier_bill_lines bl WHERE bl."expenseId" = e.id)
        ORDER BY e."createdAt" LIMIT :limit`,
       params
     ),
@@ -61,6 +62,14 @@ const findUnposted = async (tenantId, { settledBefore = new Date(Date.now() - 60
        WHERE d."tenantId" = :tenantId AND d."createdAt" >= :from AND d."updatedAt" < :settledBefore AND d."entryType" = 'payment'
          AND d.amount > 0 AND ${none(['dealer_payment'], 'd.id')}
        ORDER BY d."createdAt" LIMIT :limit`,
+      params
+    ),
+    select(
+      `SELECT b.id, b."billNumber" AS label, b.total AS amount, b."createdAt" AS date FROM supplier_bills b
+       WHERE b."tenantId" = :tenantId AND b."updatedAt" < :settledBefore AND b.status <> 'void'
+         AND (${none(['supplier_bill'], 'b.id')}
+              OR EXISTS (SELECT 1 FROM supplier_payments p WHERE p."billId" = b.id AND p.status = 'completed' AND ${none(['supplier_payment'], 'p.id')}))
+       ORDER BY b."createdAt" LIMIT :limit`,
       params
     ),
     select(
@@ -78,6 +87,7 @@ const findUnposted = async (tenantId, { settledBefore = new Date(Date.now() - 60
       ...returns.map(tag('return')),
       ...expenses.map(tag('expense')),
       ...dealerPayments.map(tag('dealer_payment')),
+      ...bills.map(tag('bill')),
     ],
     stockMovements: stock[0]?.count || 0,
   };
@@ -88,6 +98,7 @@ const syncDocument = (tenantId, doc, options) => {
   if (doc.type === 'invoice') return bookkeepingService.syncSale(tenantId, { invoiceId: doc.id }, options);
   if (doc.type === 'return') return bookkeepingService.syncSale(tenantId, { saleId: doc.saleId }, options);
   if (doc.type === 'expense') return bookkeepingService.syncExpense(tenantId, doc.id, options);
+  if (doc.type === 'bill') return bookkeepingService.syncBill(tenantId, doc.id, options);
   return bookkeepingService.syncDealerEntry(tenantId, doc.id, options);
 };
 
@@ -123,7 +134,8 @@ const resyncChanged = async (tenantId, since) => {
   const rows = await select(
     `SELECT 'sale' AS type, id FROM sales WHERE "tenantId" = :tenantId AND "createdAt" >= :from AND "updatedAt" >= :since
      UNION ALL SELECT 'invoice', id FROM invoices WHERE "tenantId" = :tenantId AND "createdAt" >= :from AND "updatedAt" >= :since AND "saleId" IS NULL
-     UNION ALL SELECT 'expense', id FROM expenses WHERE "tenantId" = :tenantId AND "createdAt" >= :from AND "updatedAt" >= :since`,
+     UNION ALL SELECT 'expense', id FROM expenses WHERE "tenantId" = :tenantId AND "createdAt" >= :from AND "updatedAt" >= :since
+     UNION ALL SELECT 'bill', id FROM supplier_bills WHERE "tenantId" = :tenantId AND "updatedAt" >= :since`,
     params
   );
   for (const row of rows) {
@@ -137,8 +149,8 @@ const resyncChanged = async (tenantId, since) => {
   return rows.length;
 };
 
-const getActuals = async (tenantId) => {
-  const [stock, owed] = await Promise.all([
+const getActuals = async (tenantId, syncFrom) => {
+  const [stock, owed, owing] = await Promise.all([
     select(
       `SELECT COALESCE(SUM(value), 0) AS value FROM (
          SELECT p."quantityOnHand" * COALESCE(p."costPrice", 0) AS value FROM products p
@@ -154,8 +166,16 @@ const getActuals = async (tenantId) => {
             + (SELECT COALESCE(SUM(balance), 0) FROM dealers WHERE "tenantId" = :tenantId) AS value`,
       { tenantId }
     ),
+    // Older unpaid expenses were not posted as money owed.
+    select(
+      `SELECT (SELECT COALESCE(SUM(total - "amountPaid"), 0) FROM supplier_bills WHERE "tenantId" = :tenantId AND status <> 'void')
+            + (SELECT COALESCE(SUM(e.amount), 0) FROM expenses e WHERE e."tenantId" = :tenantId AND e."createdAt" >= :syncFrom
+                AND e."approvalStatus" = 'approved' AND e.status <> 'paid' AND e."isArchived" IS NOT TRUE
+                AND NOT EXISTS (SELECT 1 FROM supplier_bill_lines bl WHERE bl."expenseId" = e.id)) AS value`,
+      { tenantId, syncFrom }
+    ),
   ]);
-  return { inventory: round2(stock[0]?.value), receivable: round2(owed[0]?.value) };
+  return { inventory: round2(stock[0]?.value), receivable: round2(owed[0]?.value), payable: round2(owing[0]?.value) };
 };
 
 const getLedgerTotals = async (tenantId) => {
@@ -177,7 +197,7 @@ const getBooksCheck = async (tenantId) => {
   const [unposted, ledger, actuals, { roles }, noCost] = await Promise.all([
     findUnposted(tenantId),
     getLedgerTotals(tenantId),
-    getActuals(tenantId),
+    getActuals(tenantId, syncFrom),
     resolveAccounts(tenantId, { create: false }),
     select(
       `SELECT COUNT(DISTINCT m."productId")::int AS count FROM product_stock_movements m
@@ -199,6 +219,11 @@ const getBooksCheck = async (tenantId) => {
     ledger: { debit: ledger.debit, credit: ledger.credit, balanced: Math.abs(ledger.debit - ledger.credit) < 0.01 },
     inventory: compare('inventory', actuals.inventory),
     receivable: compare('accountsReceivable', actuals.receivable),
+    payable: {
+      ledger: round2(-inLedger('accountsPayable')),
+      actual: actuals.payable,
+      difference: round2(actuals.payable + inLedger('accountsPayable')),
+    },
     stockNotBilled: round2(-inLedger('stockClearing')),
   };
 };

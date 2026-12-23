@@ -1,4 +1,5 @@
 import { useMemo, useState, useRef, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -29,6 +30,7 @@ import MobileFormDialog from '../components/MobileFormDialog';
 import DashboardStatsCard from '../components/DashboardStatsCard';
 import WelcomeSection from '../components/WelcomeSection';
 import FinancialReports from '../components/accounting/FinancialReports';
+import BillsPanel from '../components/accounting/BillsPanel';
 import BooksCheckPanel from '../components/accounting/BooksCheckPanel';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -167,12 +169,18 @@ const accountCategoriesByType = {
 /** Journal entries in one list response (`{ data, count }`). */
 const journalRowsFromResponse = (response) => (Array.isArray(response?.data) ? response.data : []);
 
+const TABS = ['reports', 'bills', 'accounts', 'journal', 'recurring', 'check'];
+
 const Accounting = () => {
   const { formatAmount } = useCurrency();
   const queryClient = useQueryClient();
   const { activeTenantId } = useAuth();
   const { isMobile } = useResponsive();
   const { isAppShell } = useDeviceMode();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openBillId = searchParams.get('bill');
+  const activeTab = TABS.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'reports';
+  const showTab = (tab, bill = null) => setSearchParams(bill ? { tab, bill } : { tab }, { replace: true });
   const [accountModalVisible, setAccountModalVisible] = useState(false);
   const [journalModalVisible, setJournalModalVisible] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState(null);
@@ -793,7 +801,7 @@ const Accounting = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <WelcomeSection
           welcomeMessage="Accounting"
-          subText="See your reports, and manage your accounts and journal entries."
+          subText="See your reports, pay supplier bills, and manage your accounts."
         />
         <div className="flex flex-wrap gap-2 lg:flex-nowrap [&>*]:shrink-0">
           <Tooltip>
@@ -888,9 +896,10 @@ const Accounting = () => {
         />
       </div>
 
-      <Tabs defaultValue="reports">
+      <Tabs value={activeTab} onValueChange={(tab) => showTab(tab)}>
         <TabsList className="max-w-full justify-start overflow-x-auto [&>*]:shrink-0">
           <TabsTrigger value="reports">Reports</TabsTrigger>
+          <TabsTrigger value="bills">Bills</TabsTrigger>
           <TabsTrigger value="accounts">Accounts</TabsTrigger>
           <TabsTrigger value="journal">Journal</TabsTrigger>
           <TabsTrigger value="recurring">Recurring & Prepaid</TabsTrigger>
@@ -898,6 +907,9 @@ const Accounting = () => {
         </TabsList>
         <TabsContent value="reports">
           <FinancialReports />
+        </TabsContent>
+        <TabsContent value="bills">
+          <BillsPanel openBillId={openBillId} onOpenBill={(id) => showTab('bills', id)} />
         </TabsContent>
         <TabsContent value="check">
           <BooksCheckPanel />

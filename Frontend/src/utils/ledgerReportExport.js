@@ -35,6 +35,18 @@ export const downloadTransactionsCsv = (data, { businessName }) =>
     fileName([data.title, data.startDate, data.endDate]),
   );
 
+export const downloadStatementCsv = (data, { businessName }) =>
+  download(
+    ['Date', 'Transaction', 'Reference', 'Billed', 'Paid', 'Owed'],
+    [
+      ['', 'Owed before these dates', '', '', '', data.opening],
+      ...data.rows.map((row) => [row.date, row.type === 'bill' ? row.number : `Payment for ${row.number}`, safeText(row.reference), row.billed || '', row.paid || '', row.balance]),
+      ['', 'Total', '', data.billed, data.paid, data.closing],
+    ],
+    [[safeText(businessName)], [safeText(`Supplier statement: ${data.vendor.name}`)], [`${data.startDate} to ${data.endDate}`]],
+    fileName(['statement', data.vendor.name, data.startDate, data.endDate]),
+  );
+
 /** Opens the browser's print window, where the report can also be saved as a PDF. */
 export const printReport = (element, { title, businessName }) => {
   const win = window.open('', '_blank');

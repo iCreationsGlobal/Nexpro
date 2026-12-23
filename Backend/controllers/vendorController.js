@@ -1,4 +1,4 @@
-const { Vendor, Expense } = require('../models');
+const { Vendor, Expense, SupplierBill } = require('../models');
 const { Op } = require('sequelize');
 const { applyTenantFilter, sanitizePayload } = require('../utils/tenantUtils');
 const {
@@ -216,6 +216,13 @@ exports.deleteVendor = async (req, res, next) => {
     }
 
     assertShopRecordAccess(req, vendor);
+
+    if (await SupplierBill.count({ where: { tenantId: req.tenantId, vendorId: vendor.id } })) {
+      return res.status(400).json({
+        success: false,
+        message: 'This vendor has bills, so it cannot be deleted. Mark it inactive instead.'
+      });
+    }
 
     await vendor.destroy();
 

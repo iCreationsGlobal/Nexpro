@@ -643,7 +643,7 @@ const Expenses = () => {
         setViewingExpense(null);
       }
     } catch (error) {
-      showError(null, 'Failed to archive expense');
+      showError(error, 'Failed to archive expense');
     } finally {
       setArchivingExpense(null);
     }
@@ -859,7 +859,7 @@ const Expenses = () => {
         }).catch(() => {});
       }
     } catch (error) {
-      showError(null, 'Failed to mark expense as paid');
+      showError(error, 'Failed to mark expense as paid');
     } finally {
       setMarkingPaid(null);
     }

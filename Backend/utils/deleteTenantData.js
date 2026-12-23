@@ -87,6 +87,9 @@ const {
   Dealer,
   DealerLedgerEntry,
   DealerPriceTier,
+  SupplierBill,
+  SupplierBillLine,
+  SupplierPayment,
   DealerProductPrice,
   SalesAgentCommission,
   PartnerProgramSettings,
@@ -286,6 +289,9 @@ async function deleteTenantData(tenantId, transaction = null, resetOptions = {})
   if (jobIds.length) await del(JobItem, { jobId: jobIds }, options);
   if (jobIds.length) await del(MaterialMovement, { jobId: jobIds }, options);
 
+  await del(SupplierPayment, { tenantId: id }, options);
+  await del(SupplierBillLine, { tenantId: id }, options);
+  await del(SupplierBill, { tenantId: id }, options);
   await del(ExpenseActivity, { tenantId: id }, options);
   await del(Payment, { tenantId: id }, options);
   await del(Expense, { tenantId: id }, options);

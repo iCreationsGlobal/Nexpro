@@ -29,6 +29,10 @@ const {
   ProductVariant,
   ProductStockMovement,
   DealerLedgerEntry,
+  SupplierBill,
+  SupplierBillLine,
+  SupplierPayment,
+  Vendor,
   Setting,
 } = require('../models');
 const accountingService = require('./accountingService');
@@ -602,7 +606,9 @@ const planExpense = async (tenantId, expenseId, context, transaction, { correctP
     jobId: expense?.jobId || null,
     category: expense?.category || null,
   };
-  if (!expense || expense.approvalStatus !== 'approved' || expense.isArchived || amount <= 0) {
+  // The bill posts it, together with what is owed.
+  const onBill = !!expense && (await SupplierBillLine.count({ where: { tenantId, expenseId }, transaction })) > 0;
+  if (!expense || onBill || expense.approvalStatus !== 'approved' || expense.isArchived || amount <= 0) {
     return journals.length ? reversalPlan(journals, { ...target, description: `Reversal of expense ${label}`, metadata }) : [];
   }
 
@@ -746,6 +752,85 @@ const syncStock = async (tenantId, { userId = null } = {}) => {
 };
 
 // ---------------------------------------------------------------------------------------------
+// Supplier bills
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Plans to make what is posted for one document match `wanted` on `entryDate`. A correction takes the
+ * old entry out on its own date and posts the new one on the right date, so each period stays right.
+ */
+const planReplacement = (journals, wanted, { target, description, entryDate, metadata }) => {
+  const posted = netByAccount(journals);
+  const lines = linesFromNet([...wanted], description);
+  const last = journals.filter((j) => j.metadata?.kind !== 'reversal').sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+  const isPosted = [...posted.values()].some((value) => !isZero(value));
+  const ids = new Set([...posted.keys(), ...wanted.keys()]);
+  const same = [...ids].every((id) => isZero((posted.get(id) || 0) - (wanted.get(id) || 0)));
+  if (same && (!isPosted || last?.entryDate === entryDate)) return [];
+  return [
+    ...(isPosted ? reversalPlan(journals, { ...target, description: `Reversal of ${description}`, metadata }).map((plan) => ({ ...plan, entryDate: last?.entryDate || entryDate })) : []),
+    ...(lines.length >= 2 ? [{ ...target, description, entryDate, metadata, lines }] : []),
+  ];
+};
+
+/** A supplier bill and its payments. */
+const syncBill = (tenantId, billId, options = {}) =>
+  runSync(tenantId, async (transaction, context) => {
+    const { roles } = context;
+    const bill = await SupplierBill.findOne({ where: { tenantId, id: billId }, transaction });
+    if (!bill) return [];
+    const [lines, payments, vendor] = await Promise.all([
+      SupplierBillLine.findAll({ where: { billId }, order: [['position', 'ASC']], transaction }),
+      SupplierPayment.findAll({ where: { billId }, order: [['createdAt', 'ASC']], transaction }),
+      Vendor.findOne({ where: { tenantId, id: bill.vendorId }, attributes: ['name'], transaction }),
+    ]);
+    const journals = await loadPosted(tenantId, [
+      { source: 'supplier_bill', sourceId: billId },
+      ...payments.map((payment) => ({ source: 'supplier_payment', sourceId: payment.id })),
+    ], transaction);
+    const metadata = { billId, vendorId: bill.vendorId };
+    const supplier = vendor?.name || 'supplier';
+
+    const wanted = new Map();
+    const add = (id, value) => wanted.set(id, round2((wanted.get(id) || 0) + value));
+    if (bill.status !== 'void') {
+      for (const line of lines) {
+        const amount = round2(line.amount);
+        if (line.kind === 'stock') {
+          // Goods came in at cost price. A bill for more or less than that is a price difference.
+          const received = line.deliveryReference ? round2(line.deliveryValue) : amount;
+          add(roles.stockClearing.id, received);
+          add(roles.stockAdjustments.id, amount - received);
+        } else {
+          // eslint-disable-next-line no-await-in-loop
+          add((await resolveExpenseAccount(tenantId, line.category, context, { create: context.create })).id, amount);
+        }
+        add(roles.accountsPayable.id, -amount);
+      }
+    }
+    const plans = planReplacement(journals.filter((j) => j.source === 'supplier_bill'), wanted, {
+      target: { source: 'supplier_bill', sourceId: billId, reference: bill.billNumber },
+      description: `Bill ${bill.billNumber} from ${supplier}`,
+      entryDate: dateKey(bill.billDate),
+      metadata,
+    });
+    payments.forEach((payment) => {
+      const amount = payment.status === 'completed' ? round2(payment.amount) : 0;
+      plans.push(...planReplacement(
+        journals.filter((j) => j.source === 'supplier_payment' && j.sourceId === payment.id),
+        new Map([[roles.accountsPayable.id, amount], [roles[depositRole(payment.paymentMethod)].id, -amount]]),
+        {
+          target: { source: 'supplier_payment', sourceId: payment.id, reference: bill.billNumber },
+          description: `Payment to ${supplier} for ${bill.billNumber}`,
+          entryDate: dateKey(payment.paymentDate),
+          metadata,
+        }
+      ));
+    });
+    return plans;
+  }, options);
+
+// ---------------------------------------------------------------------------------------------
 // Dealer account payments
 // ---------------------------------------------------------------------------------------------
 
@@ -784,6 +869,7 @@ module.exports = {
   syncExpense,
   syncStock,
   syncDealerEntry,
+  syncBill,
   withTenantLock,
   postPlans,
   _clearCache: () => syncFromCache.clear(),

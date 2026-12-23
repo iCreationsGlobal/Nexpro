@@ -43,6 +43,12 @@ describe('BooksCheckPanel', () => {
     expect(screen.queryByText('Add them now')).toBeNull();
   });
 
+  it('says when what is owed to suppliers differs', async () => {
+    accountingService.getBooksCheck.mockResolvedValue({ data: { ...clean, payable: { ledger: 100, actual: 80, difference: -20 } } });
+    show();
+    expect(await screen.findByText('What you owe suppliers differs from the books')).toBeInTheDocument();
+  });
+
   it('lists what is missing and why it could not be added', async () => {
     accountingService.getBooksCheck.mockResolvedValue({
       data: { ...clean, unposted: [{ type: 'sale', id: 's1', label: 'SALE-1', amount: 115 }] },
