@@ -50,7 +50,7 @@ const BooksCheckPanel = () => {
       const result = response?.data || {};
       setFailed(result.failed || []);
       if (!result.failed?.length) showSuccess(`${plural(result.posted || 0, 'item')} added to the books`);
-      ['booksCheck', 'journalEntries', 'trialBalance', 'accounts'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+      ['booksCheck', 'journalEntries', 'ledgerReport', 'accounts'].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
     },
     onError: (error) => showError(error, error?.response?.data?.message || 'Could not add the missing items'),
   });

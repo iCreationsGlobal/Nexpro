@@ -237,6 +237,103 @@ describeDb('bookkeeping on a real database', () => {
     expect(cash.netChangeInCash).toBe(115);
   });
 
+  test('every figure in the reports equals the transactions behind it', async () => {
+    const ledgerReports = require('../../services/ledgerReportService');
+    const { roles } = await books.resolveAccounts(tenant.id);
+    const addAccount = (code, name, type, category) => m.Account.create({ tenantId: tenant.id, code, name, type, category });
+    const van = await addAccount('1500', 'Van', 'asset', 'Fixed Assets');
+    const loan = await addAccount('2500', 'Bank Loan', 'liability', 'Long-term Liabilities');
+    const rent = await addAccount('5300', 'Rent', 'expense', 'Operating Expense');
+    const odd = await addAccount('9000', 'Unsorted', 'other', 'Other');
+    const post = (entryDate, lines, source = null) => require('../../services/accountingService').createJournalEntry({
+      tenantId: tenant.id, status: 'posted', entryDate, source, description: 'Test',
+      lines: lines.map(([account, amount]) => ({ accountId: account.id, debit: Math.max(amount, 0), credit: Math.max(-amount, 0) })),
+    });
+    await post('2024-12-31', [[roles.cash, 500], [roles.openingEquity, -500]], 'opening_balance');
+    await post('2025-06-10', [[roles.cash, 230], [roles.revenue, -200], [roles.vatPayable, -30]]); // last year
+    await post('2025-06-11', [[rent, 50], [roles.cash, -50]]);
+    await post('2026-02-01', [[roles.accountsReceivable, 115], [roles.revenue, -100], [roles.vatPayable, -15]]);
+    await post('2026-02-01', [[roles.cogs, 60], [roles.inventory, -60]]);
+    await post('2026-02-15', [[roles.undeposited, 40], [roles.accountsReceivable, -40]]);
+    await post('2026-02-16', [[roles.cash, 40], [roles.undeposited, -40]]); // only moves between cash accounts
+    await post('2026-02-20', [[roles.vatPayable, 30], [roles.cash, -30]]); // VAT paid over
+    await post('2026-02-28', [[rent, 25], [roles.cash, -25]]);
+    await post('2026-03-01', [[van, 300], [roles.cash, -100], [loan, -200]]); // part cash, part loan
+    await post('2026-03-02', [[odd, 7], [roles.cash, -7]]);
+
+    const drillAll = async (data) => {
+      for (const row of data.rows.filter((r) => ['account', 'cash'].includes(r.drill?.type))) {
+        for (let i = 0; i < data.columns.length; i += 1) {
+          const range = row.ranges?.[i] || data.columns[i].range;
+          const found = await ledgerReports.getTransactions(tenant.id, {
+            accountId: row.drill.accountId, cashGroup: row.drill.group, startDate: range.from, endDate: range.to, limit: 500,
+          });
+          expect(found.rows).toHaveLength(found.count);
+          expect(found.rows.length ? found.rows[found.rows.length - 1].balance : found.opening).toBe(found.closing);
+          const label = data.columns[i].label;
+          let expected = found.closing;
+          if (label === 'Opening balance') expected = found.opening;
+          if (label === 'Debit') expected = data.report === 'general-ledger' ? found.debit : Math.max(found.debit - found.credit, 0);
+          if (label === 'Credit') expected = data.report === 'general-ledger' ? found.credit : Math.max(found.credit - found.debit, 0);
+          expect([row.label, label, row.amounts[i]]).toEqual([row.label, label, expected]);
+        }
+      }
+    };
+    const get = async (report, over = {}) => {
+      const data = await ledgerReports.getReport(tenant.id, report, { startDate: '2026-01-01', endDate: '2026-03-31', ...over });
+      await drillAll(data);
+      return { ...data, of: (label) => data.rows.find((r) => r.label === label)?.amounts };
+    };
+
+    const pl = await get('profit-loss', { compare: 'lastYear', startDate: '2026-01-01', endDate: '2026-12-31' });
+    expect(pl.of('Total income')).toEqual([100, 200]);
+    expect(pl.of('Gross profit')).toEqual([40, 200]);
+    expect(pl.of('Net profit')).toEqual([8, 150]);
+    expect(pl.of('Net profit margin')).toEqual([8, 75]);
+    const monthly = await get('profit-loss', { compare: 'months' });
+    expect(monthly.columns.map((c) => c.label)).toEqual(['Jan 2026', 'Feb 2026', 'Mar 2026', 'Total']);
+    expect(monthly.of('Net profit')).toEqual([0, 15, -7, 8]);
+
+    const sheet = await get('balance-sheet', { compare: 'lastYear' });
+    expect(sheet.difference).toEqual([0, 0]);
+    expect(sheet.of('Profit from earlier years')).toEqual([150, 0]);
+    expect(sheet.of('Profit this year')).toEqual([8, 0]);
+    expect(sheet.of('Total assets')).toEqual([873, 500]);
+
+    const cash = await get('cash-flow');
+    expect(cash.difference).toEqual([0]);
+    expect(cash.of('Money from customers')).toEqual([40]);
+    expect(cash.of('Staff pay and taxes')).toEqual([-30]);
+    expect(cash.of('Paid for expenses')).toEqual([-25]);
+    expect(cash.of('Equipment and other long-term assets')).toEqual([-300]);
+    expect(cash.of('Owner money and loans')).toEqual([200]);
+    expect([cash.of('Cash at the start'), cash.of('Cash at the end')]).toEqual([[680], [558]]);
+    const allCash = await get('cash-flow', { startDate: '2024-01-01' });
+    expect(allCash.of('Opening balances entered')).toEqual([500]);
+    expect(allCash.difference).toEqual([0]);
+    expect(allCash.of('Money from customers')).toEqual([270]);
+
+    const trial = await get('trial-balance');
+    expect(trial.difference).toEqual([0]);
+    expect(trial.of('Sales Revenue')).toEqual([0, 100]);
+    expect(trial.of('Profit from earlier years')).toEqual([0, 150]);
+    const general = await get('general-ledger');
+    expect(general.of('Cash and Bank')).toEqual([680, 40, 162, 558]);
+    expect(general.of('Rent')).toEqual([0, 25, 0, 25]);
+
+    // Paging keeps the running balance, and another workspace sees nothing.
+    const query = { accountId: roles.cash.id, startDate: '2026-01-01', endDate: '2026-03-31', limit: 2 };
+    const second = await ledgerReports.getTransactions(tenant.id, { ...query, page: 2 });
+    expect(second.rows.map((r) => r.balance)).toEqual([665, 565]);
+    expect(second.rows[1].otherAccounts).toBe('Bank Loan, Van');
+    const other = await m.Tenant.create({ name: 'Other', slug: next('other'), businessType: 'shop' });
+    await expect(ledgerReports.getTransactions(other.id, query)).rejects.toMatchObject({ statusCode: 404 });
+    for (const report of ledgerReports.REPORTS) {
+      const empty = await ledgerReports.getReport(other.id, report, { startDate: '2026-01-01', endDate: '2026-03-31' });
+      expect([report, empty.isEmpty]).toEqual([report, true]);
+    }
+  });
+
   describe('entries from before the start date', () => {
     const oldEntry = async (source, sourceId, lines) => {
       const { roles } = await books.resolveAccounts(tenant.id);
@@ -267,6 +364,13 @@ describeDb('bookkeeping on a real database', () => {
         'Accounts Receivable': -115, 'Sales Revenue': -100, 'VAT Payable': -15,
       });
       expect((await ledger())['Sales Revenue']).toBe(-200);
+
+      const profit = () => require('../../services/ledgerReportService').getReport(tenant.id, 'profit-loss', { startDate: day(-1), endDate: day(1) });
+      expect((await profit()).olderEntries).toBeNull();
+      await require('../../config/database').sequelize.query(
+        `UPDATE journal_entries SET "createdAt" = now() - interval '60 days' WHERE "tenantId" = '${tenant.id}'`
+      );
+      expect((await profit()).olderEntries).toEqual({ before: expect.any(String) });
     });
 
     test('a new payment on an older invoice is posted', async () => {

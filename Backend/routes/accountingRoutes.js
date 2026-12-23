@@ -22,7 +22,9 @@ const {
   postMissingEntries,
   getOpeningBalances,
   saveOpeningBalances,
-  previewPastCorrections
+  previewPastCorrections,
+  getLedgerReport,
+  getLedgerTransactions
 } = require('../controllers/accountingController');
 const { protect, authorize } = require('../middleware/auth');
 const { tenantContext } = require('../middleware/tenant');
@@ -78,6 +80,9 @@ router
   .route('/opening-balances')
   .get(authorize('admin', 'manager'), getOpeningBalances)
   .put(authorize('admin', 'manager'), saveOpeningBalances);
+
+router.get('/reports/transactions', authorize('admin', 'manager'), getLedgerTransactions);
+router.get('/reports/:report', authorize('admin', 'manager'), getLedgerReport);
 
 module.exports = router;
 

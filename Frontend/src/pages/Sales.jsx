@@ -476,6 +476,23 @@ const Sales = () => {
     fetchSaleDetails(sale.id);
   }, [fetchSaleDetails]);
 
+  // Deep link from the accounting reports: /sales?open=<sale id>
+  const openSaleId = searchParams.get('open');
+  useEffect(() => {
+    if (!openSaleId) return;
+    saleService.getSaleById(openSaleId)
+      .then((response) => {
+        const sale = response?.data?.data || response?.data;
+        if (sale?.id) handleView(sale);
+      })
+      .catch((error) => showError(error, 'Could not open that sale'));
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('open');
+      return next;
+    }, { replace: true });
+  }, [openSaleId, handleView, setSearchParams]);
+
   const handleCloseDrawer = useCallback(() => {
     setDrawerVisible(false);
     setViewingSale(null);

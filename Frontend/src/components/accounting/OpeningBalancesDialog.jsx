@@ -60,7 +60,7 @@ const OpeningBalancesDialog = ({ open, onOpenChange }) => {
       }),
     onSuccess: () => {
       showSuccess('Opening balances saved');
-      ['openingBalances', 'booksCheck', 'journalEntries', 'trialBalance', 'accounts'].forEach((key) =>
+      ['openingBalances', 'booksCheck', 'journalEntries', 'ledgerReport', 'accounts'].forEach((key) =>
         queryClient.invalidateQueries({ queryKey: [key] })
       );
       onOpenChange(false);

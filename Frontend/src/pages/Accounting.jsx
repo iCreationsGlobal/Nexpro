@@ -9,7 +9,7 @@ import { useDeviceMode } from '../hooks/useDeviceMode';
 import { usePagedList } from '../hooks/usePagedList';
 import { showSuccess, showError } from '../utils/toast';
 // Removed Ant Design imports - using shadcn/ui only
-import { Plus, RefreshCw, Eye, Loader2, MinusCircle, BookOpen, FileText, Calculator, TrendingUp, Trash2, PlusCircle, Repeat, Play, Pause, CalendarClock } from 'lucide-react';
+import { Plus, RefreshCw, Eye, Loader2, MinusCircle, BookOpen, FileText, TrendingUp, Trash2, PlusCircle, Repeat, Play, Pause, CalendarClock } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import accountingService from '../services/accountingService';
@@ -28,6 +28,7 @@ import DashboardTable from '../components/DashboardTable';
 import MobileFormDialog from '../components/MobileFormDialog';
 import DashboardStatsCard from '../components/DashboardStatsCard';
 import WelcomeSection from '../components/WelcomeSection';
+import FinancialReports from '../components/accounting/FinancialReports';
 import BooksCheckPanel from '../components/accounting/BooksCheckPanel';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -249,12 +250,6 @@ const Accounting = () => {
     enabled: !!activeTenantId && isAppShell,
   });
 
-  const trialBalanceQuery = useQuery({
-    queryKey: ['trialBalance'],
-    queryFn: () => accountingService.getTrialBalance(),
-    enabled: !!activeTenantId,
-  });
-
   const recurringJournalsQuery = useQuery({
     queryKey: ['recurringJournals'],
     queryFn: () => accountingService.getRecurringJournals(),
@@ -293,7 +288,7 @@ const Accounting = () => {
     onSuccess: () => {
       showSuccess('Journal entry created');
       queryClient.invalidateQueries({ queryKey: ['journalEntries'] });
-      queryClient.invalidateQueries({ queryKey: ['trialBalance'] });
+      queryClient.invalidateQueries({ queryKey: ['ledgerReport'] });
       setJournalModalVisible(false);
     },
     onError: (error) => {
@@ -308,7 +303,7 @@ const Accounting = () => {
       const data = result?.data ?? result;
       setSelectedJournalEntry(data);
       queryClient.invalidateQueries({ queryKey: ['journalEntries'] });
-      queryClient.invalidateQueries({ queryKey: ['trialBalance'] });
+      queryClient.invalidateQueries({ queryKey: ['ledgerReport'] });
     },
     onError: (error) => {
       showError(error, error?.response?.data?.message || 'Failed to post journal entry');
@@ -320,7 +315,7 @@ const Accounting = () => {
     onSuccess: () => {
       showSuccess('Journal entry deleted');
       queryClient.invalidateQueries({ queryKey: ['journalEntries'] });
-      queryClient.invalidateQueries({ queryKey: ['trialBalance'] });
+      queryClient.invalidateQueries({ queryKey: ['ledgerReport'] });
       setJournalEntryToDelete(null);
       setJournalDrawerVisible(false);
       setSelectedJournalEntry(null);
@@ -374,7 +369,7 @@ const Accounting = () => {
       queryClient.invalidateQueries({ queryKey: ['recurringJournals'] });
       queryClient.invalidateQueries({ queryKey: ['recurringJournalRuns'] });
       queryClient.invalidateQueries({ queryKey: ['journalEntries'] });
-      queryClient.invalidateQueries({ queryKey: ['trialBalance'] });
+      queryClient.invalidateQueries({ queryKey: ['ledgerReport'] });
     },
     onError: (error) => {
       showError(error, error?.response?.data?.message || 'Failed to run recurring journal');
@@ -388,7 +383,7 @@ const Accounting = () => {
       queryClient.invalidateQueries({ queryKey: ['recurringJournals'] });
       queryClient.invalidateQueries({ queryKey: ['recurringJournalRuns'] });
       queryClient.invalidateQueries({ queryKey: ['journalEntries'] });
-      queryClient.invalidateQueries({ queryKey: ['trialBalance'] });
+      queryClient.invalidateQueries({ queryKey: ['ledgerReport'] });
     },
     onError: (error) => {
       showError(error, error?.response?.data?.message || 'Failed to run due recurring journals');
@@ -637,33 +632,6 @@ const Accounting = () => {
     }
   ], []);
 
-  const trialTableColumns = useMemo(() => [
-    {
-      key: 'account',
-      label: 'Account',
-      render: (_, record) => (
-        <div>
-          <strong className="text-foreground">{record?.account?.code}</strong> — <span className="text-foreground">{record?.account?.name}</span>
-        </div>
-      )
-    },
-    {
-      key: 'debit',
-      label: 'Debit',
-      render: (_, record) => <span className="text-foreground text-right">{record?.debit ? formatAmount(record.debit) : '—'}</span>
-    },
-    {
-      key: 'credit',
-      label: 'Credit',
-      render: (_, record) => <span className="text-foreground text-right">{record?.credit ? formatAmount(record.credit) : '—'}</span>
-    },
-    {
-      key: 'balance',
-      label: 'Balance',
-      render: (_, record) => <span className="text-foreground font-medium text-right">{formatAmount(record?.balance)}</span>
-    }
-  ], []);
-
   const recurringTableColumns = useMemo(() => [
     {
       key: 'name',
@@ -739,7 +707,6 @@ const Accounting = () => {
     () => (isAppShell ? journalRowsFromResponse(shellJournal.response) : journalEntries),
     [isAppShell, shellJournal.response, journalEntries],
   );
-  const trialBalance = trialBalanceQuery.data?.data || [];
   const recurringJournals = recurringJournalsQuery.data?.data || [];
   const recurringRuns = recurringRunsQuery.data?.data || [];
 
@@ -821,27 +788,20 @@ const Accounting = () => {
       ))
   ), []);
 
-
-  const totals = useMemo(() => {
-    const debit = trialBalance.reduce((sum, item) => sum + parseFloat(item.debit || 0), 0);
-    const credit = trialBalance.reduce((sum, item) => sum + parseFloat(item.credit || 0), 0);
-    return { debit, credit };
-  }, [trialBalance]);
-
   return (
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <WelcomeSection
           welcomeMessage="Accounting"
-          subText="Manage your chart of accounts, journal entries, and trial balance."
+          subText="See your reports, and manage your accounts and journal entries."
         />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 lg:flex-nowrap [&>*]:shrink-0">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="outline" onClick={() => {
                 queryClient.invalidateQueries({ queryKey: ['accounts'] });
                 queryClient.invalidateQueries({ queryKey: ['journalEntries'] });
-                queryClient.invalidateQueries({ queryKey: ['trialBalance'] });
+                queryClient.invalidateQueries({ queryKey: ['ledgerReport'] });
                 queryClient.invalidateQueries({ queryKey: ['recurringJournals'] });
                 queryClient.invalidateQueries({ queryKey: ['recurringJournalRuns'] });
               }} size={isMobile ? "icon" : "default"}>
@@ -928,14 +888,17 @@ const Accounting = () => {
         />
       </div>
 
-      <Tabs defaultValue="accounts">
-        <TabsList>
+      <Tabs defaultValue="reports">
+        <TabsList className="max-w-full justify-start overflow-x-auto [&>*]:shrink-0">
+          <TabsTrigger value="reports">Reports</TabsTrigger>
           <TabsTrigger value="accounts">Accounts</TabsTrigger>
           <TabsTrigger value="journal">Journal</TabsTrigger>
-          <TabsTrigger value="trial">Trial Balance</TabsTrigger>
           <TabsTrigger value="recurring">Recurring & Prepaid</TabsTrigger>
           <TabsTrigger value="check">Books Check</TabsTrigger>
         </TabsList>
+        <TabsContent value="reports">
+          <FinancialReports />
+        </TabsContent>
         <TabsContent value="check">
           <BooksCheckPanel />
         </TabsContent>
@@ -975,36 +938,6 @@ const Accounting = () => {
             }}
             infinite={shellJournal.infinite}
           />
-        </TabsContent>
-        <TabsContent value="trial">
-          <Card>
-            <DashboardTable
-              data={trialBalance}
-              columns={trialTableColumns}
-              loading={trialBalanceQuery.isLoading}
-              title={null}
-              emptyIcon={<Calculator className="h-12 w-12 text-muted-foreground" />}
-              emptyDescription="No trial balance data yet. Data will appear after recording transactions."
-              pageSize={1000}
-              onPageChange={() => {}}
-              externalPagination={{
-                current: 1,
-                total: trialBalance.length
-              }}
-            />
-            {trialBalance.length > 0 && (
-              <div className="border-t p-4">
-                <div className="flex justify-between items-center">
-                  <strong className="text-foreground">Total</strong>
-                  <div className="flex gap-8">
-                    <strong className="text-foreground">{formatAmount(totals.debit)}</strong>
-                    <strong className="text-foreground">{formatAmount(totals.credit)}</strong>
-                    <span className="text-foreground">—</span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </Card>
         </TabsContent>
         <TabsContent value="recurring">
           <Card>

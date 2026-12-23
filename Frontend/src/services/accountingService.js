@@ -62,7 +62,12 @@ const previewPastCorrections = async () => api.get('/accounting/books-check/past
 const getOpeningBalances = async () => api.get('/accounting/opening-balances');
 const saveOpeningBalances = async (payload) => api.put('/accounting/opening-balances', payload);
 
+const getLedgerReport = async (report, params) => api.get(`/accounting/reports/${report}?${new URLSearchParams(params)}`);
+const getLedgerTransactions = async (params) => api.get(`/accounting/reports/transactions?${new URLSearchParams(params)}`);
+
 export default {
+  getLedgerReport,
+  getLedgerTransactions,
   getBooksCheck,
   postMissingEntries,
   previewPastCorrections,

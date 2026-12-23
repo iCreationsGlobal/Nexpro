@@ -249,7 +249,7 @@ function ReportsInner() {
   const location = useLocation();
   const navigate = useNavigate();
   const { searchValue, setSearchValue, setPageSearchConfig } = useSmartSearch();
-  const { activeTenant, user } = useAuth();
+  const { activeTenant, user, hasFeature } = useAuth();
   const shopContext = useShopOptional();
   const activeShopId = shopContext?.activeShopId ?? null;
   const { activeStudioLocationId, scopeReady } = useWorkspaceScope();
@@ -2080,6 +2080,11 @@ function ReportsInner() {
               onPresetSelect={handleCompliancePresetSelect}
               className="w-full md:w-auto md:min-w-[240px] border-border bg-card"
             />
+            {hasFeature('accounting') && (
+              <ShadcnButton variant="outline" onClick={() => navigate('/accounting')}>
+                See the transactions
+              </ShadcnButton>
+            )}
             <ShadcnButton variant="outline" onClick={handlePrint}>
               <FileText className="h-4 w-4 mr-2" />
               Print
@@ -2213,7 +2218,11 @@ function ReportsInner() {
                     <p className="font-medium">Gross profit</p>
                     <p className="text-lg">{formatComplianceCurrency(complianceData.grossProfit ?? 0)}</p>
                   </div>
-                  <p className="text-sm text-muted-foreground">Profit margin: {(complianceData.profitMargin ?? 0).toFixed(2)}%</p>
+                  <div>
+                    <p className="font-medium">Net profit</p>
+                    <p className="text-lg">{formatComplianceCurrency(complianceData.netProfit ?? 0)}</p>
+                  </div>
+                  <p className="text-sm text-muted-foreground">Net profit margin: {(complianceData.profitMargin ?? 0).toFixed(2)}%</p>
                   {complianceSource === 'accounting' && (complianceData.openingStockValue != null || complianceData.closingStockValue != null) && (
                     <div>
                       <p className="font-medium mb-2">Stock (from accounting)</p>

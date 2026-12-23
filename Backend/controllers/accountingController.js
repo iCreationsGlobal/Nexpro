@@ -9,6 +9,7 @@ const {
 const accountingService = require('../services/accountingService');
 const recurringJournalService = require('../services/recurringJournalService');
 const bookkeepingCheckService = require('../services/bookkeepingCheckService');
+const ledgerReportService = require('../services/ledgerReportService');
 const { applyTenantFilter, sanitizePayload } = require('../utils/tenantUtils');
 const { getPagination } = require('../utils/paginationUtils');
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'income', 'expense', 'cogs', 'other'];
@@ -514,3 +515,18 @@ exports.previewPastCorrections = async (req, res, next) => {
     next(error);
   }
 };
+
+const sendReport = (load) => async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, data: await load(req) });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+// @route GET /api/accounting/reports/:report?startDate&endDate&compare
+exports.getLedgerReport = sendReport((req) => ledgerReportService.getReport(req.tenantId, req.params.report, req.query));
+
+// @route GET /api/accounting/reports/transactions?accountId|cashGroup&startDate&endDate&page&limit
+exports.getLedgerTransactions = sendReport((req) => ledgerReportService.getTransactions(req.tenantId, req.query));
