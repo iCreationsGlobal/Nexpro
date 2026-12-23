@@ -118,6 +118,10 @@ const DealerPriceTier = require('./DealerPriceTier');
 const SupplierBill = require('./SupplierBill');
 const SupplierBillLine = require('./SupplierBillLine');
 const SupplierPayment = require('./SupplierPayment');
+const BankStatementLine = require('./BankStatementLine');
+const BankMatch = require('./BankMatch');
+const BankReconciliation = require('./BankReconciliation');
+const BankClearedLine = require('./BankClearedLine');
 const DealerProductPrice = require('./DealerProductPrice');
 const SalesAgent = require('./SalesAgent');
 const SalesAgentCode = require('./SalesAgentCode');
@@ -310,6 +314,7 @@ SupplierBill.hasMany(SupplierPayment, { foreignKey: 'billId', as: 'payments' });
 SupplierPayment.belongsTo(SupplierBill, { foreignKey: 'billId', as: 'bill' });
 SupplierBill.belongsTo(User, { foreignKey: 'createdBy', as: 'creator' });
 SupplierPayment.belongsTo(User, { foreignKey: 'createdBy', as: 'creator' });
+BankReconciliation.belongsTo(User, { foreignKey: 'finishedBy', as: 'finisher' });
 Vendor.hasMany(Expense, { foreignKey: 'vendorId', as: 'expenses' });
 Expense.belongsTo(Vendor, { foreignKey: 'vendorId', as: 'vendor' });
 
@@ -1206,6 +1211,10 @@ module.exports = {
   SupplierBill,
   SupplierBillLine,
   SupplierPayment,
+  BankStatementLine,
+  BankMatch,
+  BankReconciliation,
+  BankClearedLine,
   DealerProductPrice,
   SalesAgent,
   SalesAgentCode,

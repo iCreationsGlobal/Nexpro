@@ -301,7 +301,7 @@ const classifyForCash = async (tenantId) => {
     const category = String(account.category || '');
     const is = (role) => account.metadata?.systemRole === role || account.code === codes[role];
     let group = 'other';
-    if (is('cash') || is('undeposited') || (type === 'asset' && CASH_NAME.test(account.name))) {
+    if (is('cash') || is('undeposited') || account.metadata?.isMoney || (type === 'asset' && CASH_NAME.test(account.name))) {
       group = 'cash';
       cashNames.push(account.name);
     } else if (is('vatPayable')) group = 'vat';

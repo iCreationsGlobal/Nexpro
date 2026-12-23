@@ -247,7 +247,8 @@ const getOpeningBalances = async (tenantId) => {
   return {
     date: setting?.value?.openingDate || null,
     accounts: accounts
-      .filter((a) => a.id !== roles.openingEquity.id)
+      // A bank account added in Banking has its opening balance there.
+      .filter((a) => a.id !== roles.openingEquity.id && !a.metadata?.hasOwnOpening)
       .map((a) => ({
         id: a.id,
         code: a.code,

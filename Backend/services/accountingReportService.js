@@ -224,14 +224,11 @@ async function getCashFlowFromAccounting(tenantId, startDate, endDate) {
 
   const codes = await getAccountCodes(tenantId);
   const cashCodes = [...new Set([codes.cash, codes.undeposited].filter(Boolean))];
-  if (cashCodes.length === 0) {
-    return emptyCashFlowShape();
-  }
-
   const cashAccounts = await Account.findAll({
     where: applyTenantFilter(tenantId, {
-      code: { [Op.in]: cashCodes },
-      isActive: true
+      isActive: true,
+      // Bank and mobile money accounts the business set up in Banking hold cash too.
+      [Op.or]: [{ code: { [Op.in]: cashCodes } }, { metadata: { [Op.contains]: { isMoney: true } } }]
     }),
     attributes: ['id'],
     raw: true

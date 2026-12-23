@@ -20,7 +20,7 @@ export const toAmount = (value) => {
 };
 
 /** Everything that shows a bill, its expenses, or the books. */
-const AFFECTED = ['supplierBills', 'expenses', 'dashboard', 'journalEntries', 'ledgerReport', 'ledgerTransactions', 'booksCheck', 'accounts'];
+const AFFECTED = ['supplierBills', 'expenses', 'dashboard', 'journalEntries', 'ledgerReport', 'ledgerTransactions', 'booksCheck', 'accounts', 'banking'];
 export const refreshBills = (queryClient) => AFFECTED.forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 
 /** Spread one amount over bills, oldest due first. */

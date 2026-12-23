@@ -281,6 +281,7 @@ app.use('/api/partner-program', require('./routes/partnerProgramRoutes'));
 app.use('/api/employees', employeeRoutes);
 app.use('/api/accounting', accountingRoutes);
 app.use('/api/supplier-bills', require('./routes/supplierBillRoutes'));
+app.use('/api/banking', require('./routes/bankingRoutes'));
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/tenants', tenantRoutes);
 app.use('/api/admin', adminRoutes);

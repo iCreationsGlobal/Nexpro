@@ -39,6 +39,7 @@ const accountingService = require('./accountingService');
 const { getAccountCodes } = require('../config/accountingAccountCodes');
 
 const SETTING_KEY = 'bookkeeping';
+const MONEY_SETTING_KEY = 'moneyAccounts';
 const TOLERANCE = 0.005;
 const START_GRACE_MS = 5 * 60 * 1000;
 const STOCK_BATCH = 2000;
@@ -82,6 +83,38 @@ const depositRole = (paymentMethod) =>
   ['bank_transfer', 'wire', 'card', 'credit_card', 'cheque', 'check'].includes(String(paymentMethod || '').toLowerCase())
     ? 'undeposited'
     : 'cash';
+
+/** The kinds of payment a business can send to an account of its own. */
+const methodKey = (paymentMethod) => {
+  const method = String(paymentMethod || '').toLowerCase();
+  if (['card', 'credit_card'].includes(method)) return 'card';
+  if (['cheque', 'check'].includes(method)) return 'cheque';
+  if (['bank_transfer', 'wire'].includes(method)) return 'bank_transfer';
+  return method === 'mobile_money' ? 'mobile_money' : 'cash';
+};
+
+/** Every account that holds money, and the account each kind of payment goes to. */
+const loadMoney = async (tenantId, { roles, accounts }, { transaction } = {}) => {
+  const setting = await Setting.findOne({ where: { tenantId, key: MONEY_SETTING_KEY }, transaction });
+  const methods = setting?.value?.methods || {};
+  const own = accounts.filter((account) => account.metadata?.isMoney);
+  const usable = new Set([roles.cash.id, roles.undeposited.id, ...own.filter((account) => account.isActive !== false).map((account) => account.id)]);
+  return {
+    moneyIds: new Set([roles.cash.id, roles.undeposited.id, ...own.map((account) => account.id)]),
+    methods,
+    moneyFor: (paymentMethod) => {
+      const chosen = methods[methodKey(paymentMethod)];
+      return chosen && usable.has(chosen) ? chosen : roles[depositRole(paymentMethod)].id;
+    },
+  };
+};
+
+/** What a document has put into (or taken from) money accounts, and the account holding most of it. */
+const postedMoneyOf = (posted, moneyIds) => {
+  const amounts = [...posted].filter(([id, amount]) => moneyIds.has(id) && !isZero(amount));
+  const largest = amounts.reduce((best, item) => (!best || Math.abs(item[1]) > Math.abs(best[1]) ? item : best), null);
+  return { total: round2(amounts.reduce((sum, [, amount]) => sum + amount, 0)), accountId: largest?.[0] || null };
+};
 
 // ---------------------------------------------------------------------------------------------
 // Start date
@@ -266,7 +299,7 @@ const runSync = async (tenantId, buildPlans, { dryRun = false, userId = null } =
     getSyncFrom(tenantId),
     resolveAccounts(tenantId, { create: !dryRun }),
   ]);
-  const context = { ...accounts, syncFrom, create: !dryRun };
+  const context = { ...accounts, ...(await loadMoney(tenantId, accounts)), syncFrom, create: !dryRun };
   if (dryRun) return { plans: await buildPlans(null, context), posted: [] };
   return withTenantLock(tenantId, async (transaction) => {
     const plans = await buildPlans(transaction, context);
@@ -384,7 +417,7 @@ const planSaleCogs = async (sale, { roles }, transaction) => {
  * @param {{ paymentMethod?: string, paymentDate?: Date|string, metadata?: object, correctPast?: boolean }} hints
  */
 const planSaleGroup = async (tenantId, ids, context, transaction, hints = {}) => {
-  const { roles, syncFrom } = context;
+  const { roles, syncFrom, moneyIds, moneyFor } = context;
   const group = await loadSaleGroup(tenantId, ids, transaction);
   const { sale, invoice } = group;
   const journals = await loadPosted(
@@ -434,7 +467,7 @@ const planSaleGroup = async (tenantId, ids, context, transaction, hints = {}) =>
   const revenueJournals = journals.filter((j) => j.source !== 'sale_cogs');
   const posted = netByAccount(revenueJournals);
   const amountOn = (role) => posted.get(roles[role].id) || 0;
-  const postedMoney = round2(amountOn('cash') + amountOn('undeposited'));
+  const { total: postedMoney, accountId: postedTo } = postedMoneyOf(posted, moneyIds);
 
   const created = new Date(sale && invoice ? Math.min(sale.createdAt, invoice.createdAt) : (sale || invoice).createdAt);
   const isPast = created < syncFrom && !hints.correctPast;
@@ -451,7 +484,7 @@ const planSaleGroup = async (tenantId, ids, context, transaction, hints = {}) =>
       ]);
   // Anything else posted for this sale (older account choices) is cleared too.
   if (!isPast) {
-    const known = ['cash', 'undeposited', 'accountsReceivable', 'revenue', 'vatPayable'].map((r) => roles[r].id);
+    const known = [...moneyIds, ...['accountsReceivable', 'revenue', 'vatPayable'].map((r) => roles[r].id)];
     posted.forEach((amount, accountId) => {
       if (!known.includes(accountId) && !isZero(amount)) rest.set(accountId, round2((rest.get(accountId) || 0) - amount));
     });
@@ -464,13 +497,13 @@ const planSaleGroup = async (tenantId, ids, context, transaction, hints = {}) =>
 
   let payment = null;
   let paymentDate = docDate;
-  let moneyRole = depositRole(hints.paymentMethod || sale?.paymentMethod);
+  let moneyId = moneyFor(hints.paymentMethod || sale?.paymentMethod);
   if (!isZero(moneyChange)) {
     payment = await findLatestPayment(tenantId, { sale, invoice }, transaction);
     paymentDate = dateKey(hints.paymentDate || payment?.paymentDate || (neverPosted ? docDate : new Date()));
-    moneyRole = depositRole(hints.paymentMethod || payment?.paymentMethod || sale?.paymentMethod);
+    moneyId = moneyFor(hints.paymentMethod || payment?.paymentMethod || sale?.paymentMethod);
     // Money going back out comes from where it was put.
-    if (moneyChange < 0) moneyRole = amountOn('undeposited') > amountOn('cash') ? 'undeposited' : 'cash';
+    if (moneyChange < 0) moneyId = postedTo || roles.cash.id;
   }
 
   const together = hasRest && !isZero(moneyChange) && (moneyChange < 0 || !neverPosted || paymentDate === docDate);
@@ -487,7 +520,7 @@ const planSaleGroup = async (tenantId, ids, context, transaction, hints = {}) =>
       description,
       entryDate: neverPosted ? docDate : dateKey(),
       metadata: { ...metadata, revenueAmount: round2(total - tax), taxAmount: tax, ...(neverPosted ? {} : { kind: 'adjustment' }) },
-      lines: linesFromNet([...rest, [roles[moneyRole].id, money], receivable(round2(-restTotal - money))], description),
+      lines: linesFromNet([...rest, [moneyId, money], receivable(round2(-restTotal - money))], description),
     });
   }
   if (!isZero(moneyChange) && !together) {
@@ -505,7 +538,7 @@ const planSaleGroup = async (tenantId, ids, context, transaction, hints = {}) =>
         paymentId: payment?.id || null,
         paymentRecordNumber: payment?.paymentNumber || null,
       },
-      lines: linesFromNet([[roles[moneyRole].id, moneyChange], receivable(-moneyChange)], description),
+      lines: linesFromNet([[moneyId, moneyChange], receivable(-moneyChange)], description),
     });
   }
 
@@ -520,7 +553,7 @@ const planSaleGroup = async (tenantId, ids, context, transaction, hints = {}) =>
 };
 
 const planReturn = async (tenantId, saleReturn, context, transaction) => {
-  const { roles } = context;
+  const { roles, moneyFor } = context;
   const journals = await loadPosted(tenantId, [{ source: 'sale_return', sourceId: saleReturn.id }], transaction);
   const sale = await Sale.findOne({ where: { tenantId, id: saleReturn.originalSaleId }, transaction });
   const target = { source: 'sale_return', sourceId: saleReturn.id, reference: saleReturn.returnNumber };
@@ -557,12 +590,13 @@ const planReturn = async (tenantId, saleReturn, context, transaction) => {
   const stockChange = round2(costBack - costOut);
 
   const net = new Map();
-  const add = (role, amount) => net.set(roles[role].id, round2((net.get(roles[role].id) || 0) + amount));
+  const addTo = (id, amount) => net.set(id, round2((net.get(id) || 0) + amount));
+  const add = (role, amount) => addTo(roles[role].id, amount);
   add('salesReturns', returned - returnedTax);
   add('revenue', -(exchanged - exchangedTax));
   add('vatPayable', returnedTax - exchangedTax);
-  add(depositRole(saleReturn.refundMethod), -refund);
-  add(depositRole(saleReturn.collectMethod), collected);
+  addTo(moneyFor(saleReturn.refundMethod), -refund);
+  addTo(moneyFor(saleReturn.collectMethod), collected);
   add('inventory', stockChange);
   add('cogs', -stockChange);
 
@@ -594,7 +628,7 @@ const syncSale = (tenantId, ids, options = {}) =>
 // ---------------------------------------------------------------------------------------------
 
 const planExpense = async (tenantId, expenseId, context, transaction, { correctPast = false } = {}) => {
-  const { roles, syncFrom } = context;
+  const { roles, syncFrom, moneyIds, moneyFor } = context;
   const expense = await Expense.findOne({ where: { tenantId, id: expenseId }, transaction });
   const journals = await loadPosted(tenantId, [{ source: 'expense_approval', sourceId: expenseId }], transaction);
   const label = expense?.expenseNumber || expenseId;
@@ -629,15 +663,16 @@ const planExpense = async (tenantId, expenseId, context, transaction, { correctP
 
   const account = await resolveExpenseAccount(tenantId, expense.category, context, { create: context.create });
   const isPaid = expense.status === 'paid';
-  const postedMoney = round2((posted.get(roles.cash.id) || 0) + (posted.get(roles.undeposited.id) || 0));
+  const { total: postedMoney, accountId: paidFrom } = postedMoneyOf(posted, moneyIds);
   const net = new Map();
   const add = (id, value) => net.set(id, round2((net.get(id) || 0) + value));
   posted.forEach((value, id) => {
-    if (id !== roles.cash.id && id !== roles.undeposited.id) add(id, -value);
+    if (!moneyIds.has(id)) add(id, -value);
   });
   add(account.id, amount);
   if (!isPaid) add(roles.accountsPayable.id, -amount);
-  add(roles[depositRole(expense.paymentMethod)].id, (isPaid ? -amount : 0) - postedMoney);
+  // Once paid from an account it stays there, even if payments of this kind go elsewhere now.
+  add(paidFrom || moneyFor(expense.paymentMethod), (isPaid ? -amount : 0) - postedMoney);
 
   const first = journals.length === 0;
   const justPaid = !first && isPaid && isZero(net.get(account.id)) && !isZero(net.get(roles.accountsPayable.id));
@@ -776,7 +811,7 @@ const planReplacement = (journals, wanted, { target, description, entryDate, met
 /** A supplier bill and its payments. */
 const syncBill = (tenantId, billId, options = {}) =>
   runSync(tenantId, async (transaction, context) => {
-    const { roles } = context;
+    const { roles, moneyIds, moneyFor } = context;
     const bill = await SupplierBill.findOne({ where: { tenantId, id: billId }, transaction });
     if (!bill) return [];
     const [lines, payments, vendor] = await Promise.all([
@@ -816,9 +851,11 @@ const syncBill = (tenantId, billId, options = {}) =>
     });
     payments.forEach((payment) => {
       const amount = payment.status === 'completed' ? round2(payment.amount) : 0;
+      const paymentJournals = journals.filter((j) => j.source === 'supplier_payment' && j.sourceId === payment.id);
+      const { accountId: paidFrom } = postedMoneyOf(netByAccount(paymentJournals), moneyIds);
       plans.push(...planReplacement(
-        journals.filter((j) => j.source === 'supplier_payment' && j.sourceId === payment.id),
-        new Map([[roles.accountsPayable.id, amount], [roles[depositRole(payment.paymentMethod)].id, -amount]]),
+        paymentJournals,
+        new Map([[roles.accountsPayable.id, amount], [paidFrom || moneyFor(payment.paymentMethod), -amount]]),
         {
           target: { source: 'supplier_payment', sourceId: payment.id, reference: bill.billNumber },
           description: `Payment to ${supplier} for ${bill.billNumber}`,
@@ -836,7 +873,7 @@ const syncBill = (tenantId, billId, options = {}) =>
 
 /** A dealer paying down their account. Sales charged to the account are posted with the sale. */
 const syncDealerEntry = (tenantId, entryId, options = {}) =>
-  runSync(tenantId, async (transaction, { roles }) => {
+  runSync(tenantId, async (transaction, { roles, moneyFor }) => {
     const entry = await DealerLedgerEntry.findOne({ where: { tenantId, id: entryId }, transaction });
     if (!entry || entry.entryType !== 'payment' || num(entry.amount) <= 0) return [];
     const source = { source: 'dealer_payment', sourceId: entry.id };
@@ -850,12 +887,15 @@ const syncDealerEntry = (tenantId, entryId, options = {}) =>
       description,
       entryDate: dateKey(entry.entryDate),
       metadata: { dealerId: entry.dealerId, paymentId: entry.paymentId || null },
-      lines: linesFromNet([[roles[depositRole(payment?.paymentMethod)].id, amount], [roles.accountsReceivable.id, -amount]], description),
+      lines: linesFromNet([[moneyFor(payment?.paymentMethod), amount], [roles.accountsReceivable.id, -amount]], description),
     }];
   }, options);
 
 module.exports = {
   SETTING_KEY,
+  MONEY_SETTING_KEY,
+  loadMoney,
+  resolveExpenseAccount,
   STOCK_OFFSETS,
   dateKey,
   getSyncFrom,

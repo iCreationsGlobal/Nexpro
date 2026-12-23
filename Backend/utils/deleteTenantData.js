@@ -90,6 +90,10 @@ const {
   SupplierBill,
   SupplierBillLine,
   SupplierPayment,
+  BankStatementLine,
+  BankMatch,
+  BankReconciliation,
+  BankClearedLine,
   DealerProductPrice,
   SalesAgentCommission,
   PartnerProgramSettings,
@@ -289,6 +293,10 @@ async function deleteTenantData(tenantId, transaction = null, resetOptions = {})
   if (jobIds.length) await del(JobItem, { jobId: jobIds }, options);
   if (jobIds.length) await del(MaterialMovement, { jobId: jobIds }, options);
 
+  await del(BankMatch, { tenantId: id }, options);
+  await del(BankClearedLine, { tenantId: id }, options);
+  await del(BankStatementLine, { tenantId: id }, options);
+  await del(BankReconciliation, { tenantId: id }, options);
   await del(SupplierPayment, { tenantId: id }, options);
   await del(SupplierBillLine, { tenantId: id }, options);
   await del(SupplierBill, { tenantId: id }, options);

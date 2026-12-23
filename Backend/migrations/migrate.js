@@ -536,6 +536,9 @@ const migrate = async () => {
     // Supplier bills: what suppliers charged and what has been paid
     await require('./create-supplier-bills')({ closeConnection: false });
 
+    // Banking: imported statements, what they match in the books, and reconciliations
+    await require('./create-banking')({ closeConnection: false });
+
     console.log('\n✅ Database migration completed successfully!');
     console.log('📊 Incremental schema updates applied.');
     console.log('👤 User model has been enhanced with new fields.');
