@@ -13,6 +13,7 @@ const ledgerReportService = require('../services/ledgerReportService');
 const monthClosingService = require('../services/monthClosingService');
 const auditTrailService = require('../services/auditTrailService');
 const fixedAssetService = require('../services/fixedAssetService');
+const budgetService = require('../services/budgetService');
 const { getClosedThrough } = require('../utils/closedBooks');
 const { applyTenantFilter, sanitizePayload } = require('../utils/tenantUtils');
 const { getPagination } = require('../utils/paginationUtils');
@@ -568,6 +569,10 @@ exports.deleteFixedAsset = sendReport((req) => fixedAssetService.deleteAsset(req
 // @route POST /api/accounting/assets/:id/dispose { type: 'sold' | 'scrapped', date, proceeds, accountId }
 exports.disposeFixedAsset = sendReport((req) => fixedAssetService.disposeAsset(req.tenantId, req.params.id, req.body || {}, byUser(req)));
 exports.undoFixedAssetDisposal = sendReport((req) => fixedAssetService.undoDisposal(req.tenantId, req.params.id, byUser(req)));
+
+// @route GET /api/accounting/budget?year=2026, PUT { year, lines: [{ accountId, amounts: [12] }] }
+exports.getBudget = sendReport((req) => budgetService.getBudget(req.tenantId, req.query));
+exports.saveBudget = sendReport((req) => budgetService.saveBudget(req.tenantId, req.body || {}));
 
 // @route GET /api/accounting/reports/:report?startDate&endDate&compare
 exports.getLedgerReport = sendReport((req) => ledgerReportService.getReport(req.tenantId, req.params.report, req.query));

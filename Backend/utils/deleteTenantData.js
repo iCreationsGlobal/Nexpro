@@ -96,6 +96,7 @@ const {
   BankClearedLine,
   AuditEvent,
   FixedAsset,
+  BudgetLine,
   DealerProductPrice,
   SalesAgentCommission,
   PartnerProgramSettings,
@@ -298,6 +299,7 @@ async function deleteTenantData(tenantId, transaction = null, resetOptions = {})
 
   await del(AuditEvent, { tenantId: id }, options);
   await del(FixedAsset, { tenantId: id }, options);
+  await del(BudgetLine, { tenantId: id }, options);
   await del(BankMatch, { tenantId: id }, options);
   await del(BankClearedLine, { tenantId: id }, options);
   await del(BankStatementLine, { tenantId: id }, options);

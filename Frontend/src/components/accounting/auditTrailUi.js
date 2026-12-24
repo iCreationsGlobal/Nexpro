@@ -17,6 +17,7 @@ export const RECORD_TYPES = [
   { value: 'payroll', label: 'Payroll' },
   { value: 'month', label: 'Month' },
   { value: 'payment_accounts', label: 'Payment accounts' },
+  { value: 'budget', label: 'Budget' },
 ];
 export const ACTIONS = [
   { value: 'added', label: 'Added' },
@@ -61,6 +62,8 @@ export const describeChanges = (event, formatAmount) =>
   Object.entries(event.changes || {})
     .filter(([field]) => field !== 'deletedAt')
     .map(([field, { from, to }]) => {
+      // A budget's changes are listed by account, as totals for the year.
+      if (event.entityType === 'budget') return `${field}: ${formatAmount(from)} → ${formatAmount(to)} for the year`;
       const label = event.entityType === 'payment_accounts' ? labelIn(PAYMENT_TYPES, field) : FIELD_LABELS[field] || field;
       const empty = event.entityType === 'payment_accounts' ? 'the usual account' : null;
       return `${label}: ${(from === null && empty) || showValue(field, from, formatAmount)} → ${(to === null && empty) || showValue(field, to, formatAmount)}`;
@@ -68,6 +71,7 @@ export const describeChanges = (event, formatAmount) =>
 
 /** Where to open a record that still exists. */
 export const eventLink = ({ entityType, entityId, action }) => {
+  if (entityType === 'budget') return { to: '/accounting?tab=budget', feature: 'accounting' };
   if (!entityId || action === 'deleted') return null;
   if (entityType === 'sale') return { to: `/sales?open=${entityId}`, feature: 'paymentsExpenses' };
   if (entityType === 'invoice') return { to: `/invoices?openInvoiceId=${entityId}`, feature: 'invoices' };

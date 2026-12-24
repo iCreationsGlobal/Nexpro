@@ -545,6 +545,9 @@ const migrate = async () => {
     // Fixed assets: things kept for years, whose cost is charged a month at a time
     await require('./create-fixed-assets')({ closeConnection: false });
 
+    // Budgets: planned income and costs, month by month
+    await require('./create-budgets')({ closeConnection: false });
+
     console.log('\n✅ Database migration completed successfully!');
     console.log('📊 Incremental schema updates applied.');
     console.log('👤 User model has been enhanced with new fields.');

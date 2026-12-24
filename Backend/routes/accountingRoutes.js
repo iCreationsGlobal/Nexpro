@@ -36,7 +36,9 @@ const {
   updateFixedAsset,
   deleteFixedAsset,
   disposeFixedAsset,
-  undoFixedAssetDisposal
+  undoFixedAssetDisposal,
+  getBudget,
+  saveBudget
 } = require('../controllers/accountingController');
 const { protect, authorize } = require('../middleware/auth');
 const { tenantContext } = require('../middleware/tenant');
@@ -114,6 +116,11 @@ router
   .delete(authorize('admin', 'manager'), deleteFixedAsset);
 router.post('/assets/:id/dispose', authorize('admin', 'manager'), disposeFixedAsset);
 router.post('/assets/:id/undo-disposal', authorize('admin', 'manager'), undoFixedAssetDisposal);
+
+router
+  .route('/budget')
+  .get(authorize('admin', 'manager'), getBudget)
+  .put(authorize('admin', 'manager'), saveBudget);
 
 router.get('/reports/transactions', authorize('admin', 'manager'), getLedgerTransactions);
 router.get('/reports/:report', authorize('admin', 'manager'), getLedgerReport);

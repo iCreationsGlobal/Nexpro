@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -35,6 +35,7 @@ import BankingPanel from '../components/accounting/BankingPanel';
 import BooksCheckPanel from '../components/accounting/BooksCheckPanel';
 import MonthEndPanel from '../components/accounting/MonthEndPanel';
 import FixedAssetsPanel from '../components/accounting/FixedAssetsPanel';
+import BudgetPanel from '../components/accounting/BudgetPanel';
 import AuditTrailPanel from '../components/accounting/AuditTrailPanel';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -173,7 +174,7 @@ const accountCategoriesByType = {
 /** Journal entries in one list response (`{ data, count }`). */
 const journalRowsFromResponse = (response) => (Array.isArray(response?.data) ? response.data : []);
 
-const TABS = ['reports', 'bills', 'banking', 'accounts', 'journal', 'recurring', 'assets', 'check', 'month-end', 'audit'];
+const TABS = ['reports', 'bills', 'banking', 'accounts', 'journal', 'recurring', 'assets', 'budget', 'check', 'month-end', 'audit'];
 
 const Accounting = () => {
   const { formatAmount } = useCurrency();
@@ -186,6 +187,13 @@ const Accounting = () => {
   const askedTab = searchParams.get('tab');
   const activeTab = TABS.includes(askedTab) && (askedTab !== 'audit' || isAdmin) ? askedTab : 'reports';
   const showTab = (tab, open = {}) => setSearchParams({ tab, ...open }, { replace: true });
+  const tabsRef = useRef(null);
+  // The tabs scroll sideways, so a tab opened from a link can be out of sight.
+  useEffect(() => {
+    const list = tabsRef.current;
+    const tab = list?.querySelector('[data-state=active]');
+    if (tab) list.scrollLeft = tab.offsetLeft - list.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2;
+  }, [activeTab]);
   const [accountModalVisible, setAccountModalVisible] = useState(false);
   const [journalModalVisible, setJournalModalVisible] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState(null);
@@ -903,7 +911,7 @@ const Accounting = () => {
       </div>
 
       <Tabs value={activeTab} onValueChange={(tab) => showTab(tab)}>
-        <TabsList className="max-w-full justify-start overflow-x-auto [&>*]:shrink-0">
+        <TabsList ref={tabsRef} className="max-w-full justify-start overflow-x-auto [&>*]:shrink-0">
           <TabsTrigger value="reports">Reports</TabsTrigger>
           <TabsTrigger value="bills">Bills</TabsTrigger>
           <TabsTrigger value="banking">Banking</TabsTrigger>
@@ -911,6 +919,7 @@ const Accounting = () => {
           <TabsTrigger value="journal">Journal</TabsTrigger>
           <TabsTrigger value="recurring">Recurring & Prepaid</TabsTrigger>
           <TabsTrigger value="assets">Fixed Assets</TabsTrigger>
+          <TabsTrigger value="budget">Budget</TabsTrigger>
           <TabsTrigger value="check">Books Check</TabsTrigger>
           <TabsTrigger value="month-end">Month End</TabsTrigger>
           {isAdmin && <TabsTrigger value="audit">Audit Trail</TabsTrigger>}
@@ -926,6 +935,9 @@ const Accounting = () => {
         </TabsContent>
         <TabsContent value="assets">
           <FixedAssetsPanel openAssetId={searchParams.get('asset')} onOpenAsset={(id) => showTab('assets', id ? { asset: id } : {})} />
+        </TabsContent>
+        <TabsContent value="budget">
+          <BudgetPanel />
         </TabsContent>
         <TabsContent value="check">
           <BooksCheckPanel />

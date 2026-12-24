@@ -109,7 +109,7 @@ const WATCHED = {
   },
 };
 /** Recorded with `record`, not by watching a model. */
-const OTHER_TYPES = ['month', 'payment_accounts'];
+const OTHER_TYPES = ['month', 'payment_accounts', 'budget'];
 const TYPES = [...Object.keys(WATCHED), ...OTHER_TYPES];
 const ACTIONS = ['added', 'changed', 'deleted', 'finished', 'closed', 'reopened'];
 

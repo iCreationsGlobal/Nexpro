@@ -44,6 +44,15 @@ export const downloadAuditCsv = (rows, { businessName }) =>
     fileName(['audit-trail', new Date().toISOString().slice(0, 10)]),
   );
 
+/** @param {Array<object>} rows - from `budgetRows` */
+export const downloadBudgetCsv = (rows, { businessName, period }) =>
+  download(
+    ['', 'Budget', 'Actual', 'Difference'],
+    rows.map((row) => (row.kind === 'heading' ? [row.label, '', '', ''] : [safeText(row.label), row.budget, row.actual, row.difference])),
+    [[safeText(businessName)], ['Budget and actual'], [period]],
+    fileName(['budget', period]),
+  );
+
 export const downloadStatementCsv = (data, { businessName }) =>
   download(
     ['Date', 'Transaction', 'Reference', 'Billed', 'Paid', 'Owed'],

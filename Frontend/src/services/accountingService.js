@@ -80,7 +80,12 @@ const deleteFixedAsset = async (id) => api.delete(`/accounting/assets/${id}`);
 const disposeFixedAsset = async (id, payload) => api.post(`/accounting/assets/${id}/dispose`, payload);
 const undoFixedAssetDisposal = async (id) => api.post(`/accounting/assets/${id}/undo-disposal`);
 
+const getBudget = async (year) => api.get(`/accounting/budget?year=${year}`);
+const saveBudget = async (payload) => api.put('/accounting/budget', payload);
+
 export default {
+  getBudget,
+  saveBudget,
   getFixedAssets,
   getFixedAssetOptions,
   getFixedAsset,
