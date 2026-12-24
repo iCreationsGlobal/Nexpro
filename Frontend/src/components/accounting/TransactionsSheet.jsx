@@ -22,6 +22,9 @@ export const recordLink = ({ source, sourceId, metadata }) => {
     return metadata?.billId ? { label: 'Open bill', to: `/accounting?tab=bills&bill=${metadata.billId}`, feature: 'accounting' } : null;
   }
   if (['bank_transfer', 'bank_entry'].includes(source)) return { label: 'Open Banking', to: '/accounting?tab=banking', feature: 'accounting' };
+  if (['asset_purchase', 'depreciation', 'asset_disposal'].includes(source)) {
+    return metadata?.assetId ? { label: 'Open asset', to: `/accounting?tab=assets&asset=${metadata.assetId}`, feature: 'accounting' } : null;
+  }
   if (source.startsWith('invoice_')) return { label: 'Open invoice', to: `/invoices?openInvoiceId=${sourceId}`, feature: 'invoices' };
   if (['sale_revenue', 'sale_cogs'].includes(source)) return { label: 'Open sale', to: `/sales?open=${sourceId}`, feature: 'paymentsExpenses' };
   if (source === 'sale_return') return { label: 'Open returns', to: '/sales/returns', feature: 'paymentsExpenses' };

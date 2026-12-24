@@ -71,7 +71,24 @@ const reopenMonth = async (payload) => api.post('/accounting/closing/reopen', pa
 
 const getAuditTrail = async (params) => api.get(`/accounting/audit?${new URLSearchParams(params)}`);
 
+const getFixedAssets = async () => api.get('/accounting/assets');
+const getFixedAssetOptions = async () => api.get('/accounting/assets/options');
+const getFixedAsset = async (id) => api.get(`/accounting/assets/${id}`);
+const addFixedAsset = async (payload) => api.post('/accounting/assets', payload, { timeout: 60000 });
+const updateFixedAsset = async (id, payload) => api.put(`/accounting/assets/${id}`, payload);
+const deleteFixedAsset = async (id) => api.delete(`/accounting/assets/${id}`);
+const disposeFixedAsset = async (id, payload) => api.post(`/accounting/assets/${id}/dispose`, payload);
+const undoFixedAssetDisposal = async (id) => api.post(`/accounting/assets/${id}/undo-disposal`);
+
 export default {
+  getFixedAssets,
+  getFixedAssetOptions,
+  getFixedAsset,
+  addFixedAsset,
+  updateFixedAsset,
+  deleteFixedAsset,
+  disposeFixedAsset,
+  undoFixedAssetDisposal,
   getAuditTrail,
   getMonthClosing,
   closeMonth,

@@ -95,6 +95,12 @@ const WATCHED = {
     skip: (row, action, changes) => action === 'added' || (action === 'changed' && !changes.status),
     describe: (row, changes) => (changes?.status ? { action: changes.status.to === 'finished' ? 'finished' : 'reopened' } : {}),
   },
+  asset: {
+    model: 'FixedAsset',
+    fields: ['name', 'status', 'cost', 'purchaseDate', 'salvageValue', 'lifeMonths', 'disposalDate', 'proceeds'],
+    label: (row) => row.name,
+    amount: 'cost',
+  },
   payroll: {
     model: 'PayrollRun',
     fields: ['status', 'payDate', 'totalGross', 'totalNet', 'totalTax'],

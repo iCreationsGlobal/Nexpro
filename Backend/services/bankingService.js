@@ -860,6 +860,7 @@ module.exports = {
   NOT_MATCHED,
   KINDS,
   METHODS,
+  refuseReconciled,
   getAccounts,
   addAccount,
   updateAccount,

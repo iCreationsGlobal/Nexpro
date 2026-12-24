@@ -34,6 +34,7 @@ import BillsPanel from '../components/accounting/BillsPanel';
 import BankingPanel from '../components/accounting/BankingPanel';
 import BooksCheckPanel from '../components/accounting/BooksCheckPanel';
 import MonthEndPanel from '../components/accounting/MonthEndPanel';
+import FixedAssetsPanel from '../components/accounting/FixedAssetsPanel';
 import AuditTrailPanel from '../components/accounting/AuditTrailPanel';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -172,7 +173,7 @@ const accountCategoriesByType = {
 /** Journal entries in one list response (`{ data, count }`). */
 const journalRowsFromResponse = (response) => (Array.isArray(response?.data) ? response.data : []);
 
-const TABS = ['reports', 'bills', 'banking', 'accounts', 'journal', 'recurring', 'check', 'month-end', 'audit'];
+const TABS = ['reports', 'bills', 'banking', 'accounts', 'journal', 'recurring', 'assets', 'check', 'month-end', 'audit'];
 
 const Accounting = () => {
   const { formatAmount } = useCurrency();
@@ -909,6 +910,7 @@ const Accounting = () => {
           <TabsTrigger value="accounts">Accounts</TabsTrigger>
           <TabsTrigger value="journal">Journal</TabsTrigger>
           <TabsTrigger value="recurring">Recurring & Prepaid</TabsTrigger>
+          <TabsTrigger value="assets">Fixed Assets</TabsTrigger>
           <TabsTrigger value="check">Books Check</TabsTrigger>
           <TabsTrigger value="month-end">Month End</TabsTrigger>
           {isAdmin && <TabsTrigger value="audit">Audit Trail</TabsTrigger>}
@@ -921,6 +923,9 @@ const Accounting = () => {
         </TabsContent>
         <TabsContent value="banking">
           <BankingPanel accountId={searchParams.get('account')} reconciliationId={searchParams.get('reconcile')} onNavigate={(to) => showTab('banking', to)} />
+        </TabsContent>
+        <TabsContent value="assets">
+          <FixedAssetsPanel openAssetId={searchParams.get('asset')} onOpenAsset={(id) => showTab('assets', id ? { asset: id } : {})} />
         </TabsContent>
         <TabsContent value="check">
           <BooksCheckPanel />

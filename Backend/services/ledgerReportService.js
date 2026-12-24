@@ -309,7 +309,7 @@ const classifyForCash = async (tenantId) => {
     else if (is('accountsPayable') || is('stockClearing') || is('inventory') || type === 'cogs') group = 'suppliers';
     else if (['2130', '2140'].includes(account.code) && type === 'liability') group = 'taxes';
     else if (type === 'expense') group = 'expenses';
-    else if (type === 'asset' && /fixed|non.?current|long.?term|property|equipment/i.test(category)) group = 'investing';
+    else if (account.metadata?.systemRole === 'assetDisposal' || (type === 'asset' && /fixed|non.?current|long.?term|property|equipment/i.test(category))) group = 'investing';
     else if (type === 'equity' || (type === 'liability' && (/long.?term|non.?current/i.test(category) || /\b(loan|loans|borrowing|borrowings)\b/i.test(account.name)))) group = 'financing';
     ids[group].push(account.id);
   });

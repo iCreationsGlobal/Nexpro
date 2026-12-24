@@ -542,6 +542,9 @@ const migrate = async () => {
     // Audit trail: who added, changed or deleted what
     await require('./create-audit-events')({ closeConnection: false });
 
+    // Fixed assets: things kept for years, whose cost is charged a month at a time
+    await require('./create-fixed-assets')({ closeConnection: false });
+
     console.log('\n✅ Database migration completed successfully!');
     console.log('📊 Incremental schema updates applied.');
     console.log('👤 User model has been enhanced with new fields.');

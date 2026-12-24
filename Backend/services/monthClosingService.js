@@ -9,6 +9,7 @@ const bookkeepingService = require('./bookkeepingService');
 const bookkeepingCheckService = require('./bookkeepingCheckService');
 const ledgerReportService = require('./ledgerReportService');
 const auditTrail = require('./auditTrailService');
+const fixedAssetService = require('./fixedAssetService');
 const { NOT_MATCHED } = require('./bankingService');
 const { CLOSING_SETTING_KEY, getClosedThrough, firstOpenDay } = require('../utils/closedBooks');
 
@@ -195,6 +196,7 @@ const closeMonth = async (tenantId, input, { userId = null } = {}) => {
   isOpen(await getClosedThrough(tenantId));
 
   // Anything still missing belongs in this month, so it goes in first.
+  await fixedAssetService.postDepreciation(tenantId, { userId });
   const { failed } = await bookkeepingCheckService.postMissing(tenantId, { userId });
   await setClosedThrough(tenantId, (closedThrough) => {
     isOpen(closedThrough);

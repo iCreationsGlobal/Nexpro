@@ -13,6 +13,7 @@ export const RECORD_TYPES = [
   { value: 'recurring', label: 'Recurring entry' },
   { value: 'account', label: 'Account' },
   { value: 'reconciliation', label: 'Reconciliation' },
+  { value: 'asset', label: 'Fixed asset' },
   { value: 'payroll', label: 'Payroll' },
   { value: 'month', label: 'Month' },
   { value: 'payment_accounts', label: 'Payment accounts' },
@@ -42,8 +43,9 @@ const FIELD_LABELS = {
   invoiceDate: 'Invoice date', dueDate: 'Due date', paymentDate: 'Payment date', expenseDate: 'Expense date', billDate: 'Bill date', entryDate: 'Date',
   statementDate: 'Statement date', payDate: 'Pay date', startDate: 'Start date', endDate: 'End date',
   code: 'Code', name: 'Name', type: 'Type', isActive: 'In use', isArchived: 'Archived', autoPost: 'Post by itself', frequency: 'Repeats', interval: 'Every',
+  cost: 'Cost', purchaseDate: 'Purchase date', salvageValue: 'Value at the end', lifeMonths: 'Months it lasts', disposalDate: 'Date it went', proceeds: 'Received for it',
 };
-const MONEY_FIELDS = new Set(['total', 'totalAmount', 'totalGross', 'totalNet', 'totalTax', 'tax', 'taxAmount', 'discount', 'discountAmount', 'refundAmount', 'collectAmount', 'closingBalance', 'amount']);
+const MONEY_FIELDS = new Set(['total', 'totalAmount', 'totalGross', 'totalNet', 'totalTax', 'tax', 'taxAmount', 'discount', 'discountAmount', 'refundAmount', 'collectAmount', 'closingBalance', 'amount', 'cost', 'salvageValue', 'proceeds']);
 const CODE_FIELDS = new Set(['status', 'approvalStatus', 'paymentMethod', 'frequency', 'type']);
 
 const showValue = (field, value, formatAmount) => {
@@ -71,6 +73,7 @@ export const eventLink = ({ entityType, entityId, action }) => {
   if (entityType === 'invoice') return { to: `/invoices?openInvoiceId=${entityId}`, feature: 'invoices' };
   if (entityType === 'expense') return { to: `/expenses?open=${entityId}`, feature: 'expenses' };
   if (entityType === 'bill') return { to: `/accounting?tab=bills&bill=${entityId}`, feature: 'accounting' };
+  if (entityType === 'asset') return { to: `/accounting?tab=assets&asset=${entityId}`, feature: 'accounting' };
   if (entityType === 'payroll') return { to: '/payroll', feature: 'payroll' };
   return null;
 };

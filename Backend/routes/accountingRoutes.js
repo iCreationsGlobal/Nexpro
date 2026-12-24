@@ -28,7 +28,15 @@ const {
   closeMonth,
   reopenMonth,
   getLedgerReport,
-  getLedgerTransactions
+  getLedgerTransactions,
+  getFixedAssets,
+  getFixedAssetOptions,
+  getFixedAsset,
+  addFixedAsset,
+  updateFixedAsset,
+  deleteFixedAsset,
+  disposeFixedAsset,
+  undoFixedAssetDisposal
 } = require('../controllers/accountingController');
 const { protect, authorize } = require('../middleware/auth');
 const { tenantContext } = require('../middleware/tenant');
@@ -93,6 +101,19 @@ router
   .get(authorize('admin', 'manager'), getMonthClosing)
   .post(authorize('admin', 'manager'), closeMonth);
 router.post('/closing/reopen', authorize('admin'), reopenMonth);
+
+router
+  .route('/assets')
+  .get(authorize('admin', 'manager'), getFixedAssets)
+  .post(authorize('admin', 'manager'), addFixedAsset);
+router.get('/assets/options', authorize('admin', 'manager'), getFixedAssetOptions);
+router
+  .route('/assets/:id')
+  .get(authorize('admin', 'manager'), getFixedAsset)
+  .put(authorize('admin', 'manager'), updateFixedAsset)
+  .delete(authorize('admin', 'manager'), deleteFixedAsset);
+router.post('/assets/:id/dispose', authorize('admin', 'manager'), disposeFixedAsset);
+router.post('/assets/:id/undo-disposal', authorize('admin', 'manager'), undoFixedAssetDisposal);
 
 router.get('/reports/transactions', authorize('admin', 'manager'), getLedgerTransactions);
 router.get('/reports/:report', authorize('admin', 'manager'), getLedgerReport);

@@ -12,6 +12,7 @@ const bookkeepingCheckService = require('../services/bookkeepingCheckService');
 const ledgerReportService = require('../services/ledgerReportService');
 const monthClosingService = require('../services/monthClosingService');
 const auditTrailService = require('../services/auditTrailService');
+const fixedAssetService = require('../services/fixedAssetService');
 const { getClosedThrough } = require('../utils/closedBooks');
 const { applyTenantFilter, sanitizePayload } = require('../utils/tenantUtils');
 const { getPagination } = require('../utils/paginationUtils');
@@ -554,6 +555,19 @@ exports.closeMonth = sendReport((req) => monthClosingService.closeMonth(req.tena
 
 // @route POST /api/accounting/closing/reopen { month: 'YYYY-MM' | null, reason }
 exports.reopenMonth = sendReport((req) => monthClosingService.reopenMonth(req.tenantId, req.body || {}, { userId: req.user?.id || null }));
+
+const byUser = (req) => ({ userId: req.user?.id || null });
+
+// @route /api/accounting/assets
+exports.getFixedAssets = sendReport((req) => fixedAssetService.listAssets(req.tenantId));
+exports.getFixedAssetOptions = sendReport((req) => fixedAssetService.getOptions(req.tenantId));
+exports.getFixedAsset = sendReport((req) => fixedAssetService.getAsset(req.tenantId, req.params.id));
+exports.addFixedAsset = sendReport((req) => fixedAssetService.addAsset(req.tenantId, req.body || {}, byUser(req)));
+exports.updateFixedAsset = sendReport((req) => fixedAssetService.updateAsset(req.tenantId, req.params.id, req.body || {}));
+exports.deleteFixedAsset = sendReport((req) => fixedAssetService.deleteAsset(req.tenantId, req.params.id, byUser(req)));
+// @route POST /api/accounting/assets/:id/dispose { type: 'sold' | 'scrapped', date, proceeds, accountId }
+exports.disposeFixedAsset = sendReport((req) => fixedAssetService.disposeAsset(req.tenantId, req.params.id, req.body || {}, byUser(req)));
+exports.undoFixedAssetDisposal = sendReport((req) => fixedAssetService.undoDisposal(req.tenantId, req.params.id, byUser(req)));
 
 // @route GET /api/accounting/reports/:report?startDate&endDate&compare
 exports.getLedgerReport = sendReport((req) => ledgerReportService.getReport(req.tenantId, req.params.report, req.query));

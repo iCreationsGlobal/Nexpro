@@ -3,6 +3,7 @@ const { Setting } = require('../models');
 const { registerBookkeepingHooks } = require('./bookkeepingHooks');
 const bookkeepingService = require('./bookkeepingService');
 const { postMissing, resyncChanged } = require('./bookkeepingCheckService');
+const fixedAssetService = require('./fixedAssetService');
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -29,6 +30,7 @@ class BookkeepingSchedulerService {
           console.error('[Bookkeeping] Sweep failed for a workspace:', { tenantId, error: error?.message || error });
         }
       }
+      await fixedAssetService.postAllDepreciation();
     } catch (error) {
       console.error('[Bookkeeping] Sweep failed:', error?.message || error);
     } finally {
